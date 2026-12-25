@@ -1,0 +1,38 @@
+import { fileURLToPath } from 'node:url';
+import { createApp } from './app.ts';
+import { migrate, openDb } from './db.ts';
+import { diskStorage, s3Storage } from './storage.ts';
+
+const env = process.env;
+const production = env.NODE_ENV === 'production';
+const root = fileURLToPath(new URL('../../', import.meta.url));
+
+function required(name: string) {
+  const value = env[name];
+  if (!value) throw new Error(`Set the ${name} environment variable.`);
+  return value;
+}
+
+// Hosting services usually wipe local files on each deploy, so production must not use them.
+const db = await openDb(production ? required('DATABASE_URL') : env.DATABASE_URL, `${root}data/db`);
+const storage =
+  production || env.S3_BUCKET
+    ? s3Storage({
+        bucket: required('S3_BUCKET'),
+        region: required('S3_REGION'),
+        endpoint: env.S3_ENDPOINT,
+        accessKeyId: required('S3_ACCESS_KEY_ID'),
+        secretAccessKey: required('S3_SECRET_ACCESS_KEY'),
+      })
+    : diskStorage(`${root}data/files`);
+
+await migrate(db);
+// Hosts set PORT. Locally it may belong to the web server, so the API ignores it there.
+const port = Number(production ? required('PORT') : (env.API_PORT ?? 3001));
+const server = createApp({ db, storage, production, webDir: `${root}web/dist` }).listen(port, () =>
+  console.log(`API ready on http://localhost:${port}`),
+);
+
+for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+  process.once(signal, () => server.close(() => db.close().then(() => process.exit(0))));
+}

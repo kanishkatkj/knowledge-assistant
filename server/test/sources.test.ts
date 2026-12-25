@@ -1,0 +1,80 @@
+import assert from 'node:assert/strict';
+import { readdir } from 'node:fs/promises';
+import { after, before, test } from 'node:test';
+import { pdfForm, startApp } from './helpers.ts';
+
+let app: Awaited<ReturnType<typeof startApp>>;
+before(async () => { app = await startApp(); });
+after(() => app.stop());
+
+const storedFiles = async () =>
+  (await readdir(app.dir, { recursive: true })).filter((f) => f.endsWith('.pdf')).length;
+
+test('create, read, edit and delete a note', async () => {
+  const v = await app.user('notes@example.com');
+  const made = await v.call('POST', '/sources/notes', { title: 'Caching', body: 'Read-through cache' });
+  assert.equal(made.status, 201);
+  const url = `/sources/${made.json.source.id}`;
+
+  const edited = await v.call('PUT', url, { title: 'Caching 101', body: 'Write-back cache' });
+  assert.equal(edited.json.source.body, 'Write-back cache');
+  const opened = await v.call('GET', url);
+  assert.equal(opened.json.source.title, 'Caching 101');
+  assert.ok(opened.json.source.last_opened_at);
+
+  assert.equal((await v.call('DELETE', url)).status, 204);
+  assert.equal((await v.call('GET', url)).status, 404);
+});
+
+test('upload a PDF with a Japanese name, get it back, delete it', async () => {
+  const v = await app.user('pdf@example.com');
+  const before = await storedFiles();
+  const content = new Uint8Array([...Buffer.from('%PDF-1.4\n'), 0, 255, 128, 10]);
+  const made = await v.call('POST', '/sources/pdfs', pdfForm('設計ノート.pdf', content));
+  assert.equal(made.status, 201);
+  assert.equal(made.json.source.title, '設計ノート');
+  assert.equal(made.json.source.file_size, content.length);
+  assert.equal(made.json.source.file_key, undefined);
+
+  const res = await fetch(new URL(`/api/sources/${made.json.source.id}/file`, app.base), { headers: { cookie: v.cookie() } });
+  assert.equal(res.headers.get('content-type'), 'application/pdf');
+  assert.deepEqual(new Uint8Array(await res.arrayBuffer()), content);
+
+  assert.equal(await storedFiles(), before + 1);
+  await v.call('DELETE', `/sources/${made.json.source.id}`);
+  assert.equal(await storedFiles(), before);
+});
+
+test('refuses files that are not PDFs, and PDFs that are too big', async () => {
+  const v = await app.user('bad@example.com');
+  assert.equal((await v.call('POST', '/sources/pdfs', pdfForm('fake.pdf', '<script>'))).status, 400);
+  assert.equal((await v.call('POST', '/sources/pdfs', new FormData())).status, 400);
+  const big = new Uint8Array(25 * 1024 * 1024 + 1);
+  big.set(Buffer.from('%PDF-'));
+  assert.equal((await v.call('POST', '/sources/pdfs', pdfForm('big.pdf', big))).status, 413);
+});
+
+test('one user cannot see, change or delete what another user saved', async () => {
+  const owner = await app.user('owner@example.com');
+  const other = await app.user('other@example.com');
+  const note = (await owner.call('POST', '/sources/notes', { title: 'Private', body: 'secret' })).json.source.id;
+  const pdf = (await owner.call('POST', '/sources/pdfs', pdfForm())).json.source.id;
+
+  assert.deepEqual((await other.call('GET', '/sources')).json.sources, []);
+  for (const id of [note, pdf]) {
+    assert.equal((await other.call('GET', `/sources/${id}`)).status, 404);
+    assert.equal((await other.call('GET', `/sources/${id}/file`)).status, 404);
+    assert.equal((await other.call('PUT', `/sources/${id}`, { title: 'x', body: 'x' })).status, 404);
+    assert.equal((await other.call('DELETE', `/sources/${id}`)).status, 404);
+  }
+  assert.equal((await owner.call('GET', '/sources')).json.sources.length, 2);
+  assert.equal((await owner.call('GET', `/sources/${note}`)).json.source.body, 'secret');
+});
+
+test('requires login, and handles ids that are not ids', async () => {
+  const v = app.visitor();
+  assert.equal((await v.call('GET', '/sources')).status, 401);
+  assert.equal((await v.call('POST', '/sources/pdfs', pdfForm())).status, 401);
+  const user = await app.user('ids@example.com');
+  assert.equal((await user.call('GET', "/sources/1'%20OR%201=1")).status, 404);
+});

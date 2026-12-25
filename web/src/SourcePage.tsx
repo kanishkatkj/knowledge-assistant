@@ -1,0 +1,138 @@
+import { useEffect, useState, type SubmitEvent } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { api, messageOf, type Source } from './api.ts';
+
+/** Shows one PDF or note. Without an id in the address, it is a new note. */
+export function SourcePage() {
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const [source, setSource] = useState<Source>();
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!id) return;
+    let current = true; // ignore a reply that arrives after moving to another source
+    setSource(undefined);
+    setError('');
+    api<{ source: Source }>('GET', `/sources/${id}`)
+      .then((r) => current && setSource(r.source))
+      .catch((err) => current && setError(messageOf(err)));
+    return () => { current = false; };
+  }, [id]);
+
+  async function remove() {
+    try {
+      await api('DELETE', `/sources/${id}`);
+      navigate('/');
+    } catch (err) {
+      setError(messageOf(err));
+    }
+  }
+
+  if (id && !source) {
+    return <>{error ? <p className="error" role="alert">{error}</p> : <p>Loading…</p>}<Link to="/">Back to library</Link></>;
+  }
+  return (
+    <>
+      {source?.type === 'pdf' ? <Pdf source={source} /> : <Note key={id} source={source} />}
+      {error && <p className="error" role="alert">{error}</p>}
+      {source && <DeleteButton onDelete={remove} />}
+    </>
+  );
+}
+
+function Pdf({ source }: { source: Source }) {
+  const url = `/api/sources/${source.id}/file`;
+  return (
+    <>
+      <Link to="/">Back to library</Link>
+      <div className="heading">
+        <h1>{source.title}</h1>
+        <a className="button" href={url} target="_blank" rel="noreferrer">Open in new tab</a>
+      </div>
+      <iframe className="pdf-view" src={url} title={source.title} />
+    </>
+  );
+}
+
+function Note({ source }: { source?: Source }) {
+  const navigate = useNavigate();
+  const [saved, setSaved] = useState({ title: source?.title ?? '', body: source?.body ?? '' });
+  const [draft, setDraft] = useState(saved);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [leaving, setLeaving] = useState(false);
+  const changed = draft.title !== saved.title || draft.body !== saved.body;
+
+  // The browser asks before closing or reloading with unsaved text.
+  useEffect(() => {
+    if (!changed) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [changed]);
+
+  async function save(event: SubmitEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      if (source) {
+        await api('PUT', `/sources/${source.id}`, draft);
+        setSaved(draft);
+        setLeaving(false);
+      } else {
+        const made = await api<{ source: Source }>('POST', '/sources/notes', draft);
+        navigate(`/sources/${made.source.id}`, { replace: true });
+      }
+    } catch (err) {
+      setError(messageOf(err));
+    }
+    setBusy(false);
+  }
+
+  return (
+    <form className="note-editor" onSubmit={save}>
+      <div className="heading">
+        <Link to="/" onClick={(e) => { if (changed) { e.preventDefault(); setLeaving(true); } }}>Back to library</Link>
+        <span className="muted" role="status">{changed ? 'Not saved' : source ? 'Saved' : ''}</span>
+        <button className="primary" disabled={busy || !changed}>Save</button>
+      </div>
+      {leaving && changed && (
+        <p className="error" role="alert">
+          This note has changes you haven't saved.{' '}
+          <Link to="/">Leave without saving</Link>
+        </p>
+      )}
+      {error && <p className="error" role="alert">{error}</p>}
+      <input
+        className="note-title"
+        aria-label="Title"
+        placeholder="Title"
+        maxLength={200}
+        required
+        autoFocus={!source}
+        value={draft.title}
+        onChange={(e) => setDraft({ ...draft, title: e.target.value })}
+      />
+      <textarea
+        aria-label="Note"
+        placeholder="Write your note"
+        value={draft.body}
+        onChange={(e) => setDraft({ ...draft, body: e.target.value })}
+      />
+    </form>
+  );
+}
+
+function DeleteButton({ onDelete }: { onDelete: () => void }) {
+  const [asking, setAsking] = useState(false);
+  if (!asking) return <button className="quiet danger" onClick={() => setAsking(true)}>Delete</button>;
+  return (
+    <div className="confirm" role="alert">
+      <span>Delete this permanently?</span>
+      <button className="danger" onClick={onDelete}>Delete</button>
+      <button className="quiet" autoFocus onClick={() => setAsking(false)}>Keep</button>
+    </div>
+  );
+}
