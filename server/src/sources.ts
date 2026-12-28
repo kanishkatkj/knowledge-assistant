@@ -3,17 +3,19 @@ import { Router, type Response } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
 import type { Db } from './db.ts';
+import { cleanText } from './extract.ts';
+import type { Indexer } from './indexer.ts';
 import type { Storage } from './storage.ts';
 
 export const MAX_PDF_MB = 25;
 
 const note = z.object({
-  title: z.string().trim().min(1, 'Give the note a title.').max(200),
-  body: z.string().max(200_000, 'That note is too long. Split it into smaller ones.'),
+  title: z.string().transform(cleanText).pipe(z.string().trim().min(1, 'Give the note a title.').max(200)),
+  body: z.string().max(200_000, 'That note is too long. Split it into smaller ones.').transform(cleanText),
 });
 
 // file_key stays on the server.
-const COLUMNS = 'id, type, title, file_size, status, added_at, last_opened_at';
+const COLUMNS = 'id, type, title, file_size, status, problem, added_at, last_opened_at';
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -21,7 +23,7 @@ const upload = multer({
 });
 
 /** Every query here filters by user_id. That is what keeps users' data apart. */
-export function sourceRoutes(db: Db, storage: Storage) {
+export function sourceRoutes(db: Db, storage: Storage, indexer: Pick<Indexer, 'wake'>) {
   const router = Router();
   const notFound = (res: Response) => {
     res.status(404).json({ error: 'That source was not found.' });
@@ -46,6 +48,7 @@ export function sourceRoutes(db: Db, storage: Storage) {
       `INSERT INTO sources (user_id, type, title, body) VALUES ($1, 'note', $2, $3) RETURNING ${COLUMNS}, body`,
       [res.locals.user.id, title, body],
     );
+    indexer.wake();
     res.status(201).json({ source: rows[0] });
   });
 
@@ -60,7 +63,7 @@ export function sourceRoutes(db: Db, storage: Storage) {
     const key = `${userId}/${randomUUID()}.pdf`;
     // Multer reads names as latin1; convert so names like 日本語.pdf survive.
     const name = Buffer.from(file.originalname, 'latin1').toString('utf8');
-    const title = name.replace(/\.pdf$/i, '').trim().slice(0, 200) || 'Untitled PDF';
+    const title = cleanText(name).replace(/\.pdf$/i, '').trim().slice(0, 200) || 'Untitled PDF';
 
     await storage.put(key, file.buffer);
     try {
@@ -69,6 +72,7 @@ export function sourceRoutes(db: Db, storage: Storage) {
          VALUES ($1, 'pdf', $2, $3, $4) RETURNING ${COLUMNS}`,
         [userId, title, key, file.size],
       );
+      indexer.wake();
       res.status(201).json({ source: rows[0] });
     } catch (err) {
       await storage.delete(key); // don't leave a file no one can reach
@@ -88,11 +92,23 @@ export function sourceRoutes(db: Db, storage: Storage) {
   router.put('/:id', async (req, res) => {
     const { title, body } = note.parse(req.body);
     const { rows } = await db.query(
-      `UPDATE sources SET title = $3, body = $4
+      `UPDATE sources SET title = $3, body = $4, status = 'queued', problem = NULL, attempts = 0, revision = revision + 1
        WHERE id = $1 AND user_id = $2 AND type = 'note' RETURNING ${COLUMNS}, body`,
       [req.params.id, res.locals.user.id, title, body],
     );
     if (!rows[0]) return notFound(res);
+    indexer.wake();
+    res.json({ source: rows[0] });
+  });
+
+  router.post('/:id/retry', async (req, res) => {
+    const { rows } = await db.query(
+      `UPDATE sources SET status = 'queued', problem = NULL, attempts = 0
+       WHERE id = $1 AND user_id = $2 AND status = 'failed' RETURNING ${COLUMNS}`,
+      [req.params.id, res.locals.user.id],
+    );
+    if (!rows[0]) return notFound(res);
+    indexer.wake();
     res.json({ source: rows[0] });
   });
 

@@ -14,10 +14,16 @@
     "build": "npm run build -w web",
     "start": "npm start -w server",
     "test": "npm test -w server",
-    "typecheck": "tsc -p server && tsc -p web"
+    "typecheck": "tsc -p server && tsc -p web",
+    "eval": "npm run eval -w server --",
+    "eval:answers": "npm run eval:answers -w server --",
+    "eval:pick": "npm run eval:pick -w server --"
   },
   "devDependencies": {
     "concurrently": "^10.1.0",
     "typescript": "^7.1.2"
+  },
+  "overrides": {
+    "tar": ">=8.0.2"
   }
 }

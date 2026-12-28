@@ -3,14 +3,26 @@ import path from 'node:path';
 import express, { type ErrorRequestHandler, type RequestHandler } from 'express';
 import { MulterError } from 'multer';
 import { ZodError } from 'zod';
+import { askRoutes } from './ask.ts';
 import { authRoutes, requireUser } from './auth.ts';
 import type { Db } from './db.ts';
+import type { Embedder } from './embed.ts';
+import type { Indexer } from './indexer.ts';
+import { searchRoutes } from './search.ts';
+import type { Llm } from './llm.ts';
+import { logError } from './log.ts';
 import { MAX_PDF_MB, sourceRoutes } from './sources.ts';
 import type { Storage } from './storage.ts';
 
 interface Options {
   db: Db;
   storage: Storage;
+  embedder: Embedder;
+  indexer: Pick<Indexer, 'wake'>;
+  /** Without one, everything works except asking questions. */
+  llm?: Llm;
+  /** Questions each person may ask per day. */
+  askLimit?: number;
   production?: boolean;
   /** Login and signup attempts allowed per address every 15 minutes. */
   authLimit?: number;
@@ -38,12 +50,12 @@ const handleError: ErrorRequestHandler = (err, _req, res, next) => {
   } else if (err.status >= 400 && err.status < 500) {
     res.status(err.status).json({ error: 'The request could not be read.' });
   } else {
-    console.error(err);
+    logError('Request failed:', err);
     res.status(500).json({ error: 'Something went wrong. Try again.' });
   }
 };
 
-export function createApp({ db, storage, production = false, authLimit = 20, webDir }: Options) {
+export function createApp({ db, storage, embedder, indexer, llm, askLimit = 200, production = false, authLimit = 20, webDir }: Options) {
   const app = express();
   app.disable('x-powered-by');
   // Behind one hosting proxy, this gives the rate limiter the visitor's real address.
@@ -60,7 +72,9 @@ export function createApp({ db, storage, production = false, authLimit = 20, web
     res.json({ ok: true });
   });
   app.use('/api/auth', authRoutes(db, { secureCookies: production, authLimit }));
-  app.use('/api/sources', requireUser(db), sourceRoutes(db, storage));
+  app.use('/api/sources', requireUser(db), sourceRoutes(db, storage, indexer));
+  app.use('/api/search', requireUser(db), searchRoutes(db, embedder));
+  app.use('/api/conversations', requireUser(db), askRoutes(db, embedder, llm, askLimit));
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'Not found.' });
   });

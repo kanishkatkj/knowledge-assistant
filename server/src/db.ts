@@ -1,10 +1,16 @@
 import { mkdir, readdir, readFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
+import { vector } from '@electric-sql/pglite-pgvector';
 import pg from 'pg';
 
 /** The small part of a database client the app needs. Both drivers below fit it. */
-export interface Db {
+export interface Queries {
   query<T = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<{ rows: T[] }>;
+}
+
+export interface Db extends Queries {
+  /** Everything inside `work` is saved together, or not at all if it throws. */
+  transaction<T>(work: (tx: Queries) => Promise<T>): Promise<T>;
   /** Runs several statements at once. Never pass user input here. */
   exec(sql: string): Promise<unknown>;
   close(): Promise<void>;
@@ -20,18 +26,40 @@ export async function openDb(url?: string, dir?: string): Promise<Db> {
         const result = await pool.query(sql, params);
         return { rows: result.rows as T[] };
       },
+      transaction: async (work) => {
+        const client = await pool.connect();
+        try {
+          await client.query('BEGIN');
+          const result = await work({
+            query: async <T>(sql: string, params?: unknown[]) => ({ rows: (await client.query(sql, params)).rows as T[] }),
+          });
+          await client.query('COMMIT');
+          return result;
+        } catch (err) {
+          await client.query('ROLLBACK').catch(() => {});
+          throw err;
+        } finally {
+          client.release();
+        }
+      },
       exec: (sql) => pool.query(sql),
       close: () => pool.end(),
     };
   }
   if (dir) await mkdir(dir, { recursive: true });
-  const lite = new PGlite(dir);
+  const lite = new PGlite({ dataDir: dir, extensions: { vector } });
   await lite.waitReady;
   return {
     query: async <T>(sql: string, params?: unknown[]) => {
       const result = await lite.query<T>(sql, params as any[]);
       return { rows: result.rows };
     },
+    transaction: (work) =>
+      lite.transaction((tx) =>
+        work({
+          query: async <T>(sql: string, params?: unknown[]) => ({ rows: (await tx.query<T>(sql, params as any[])).rows }),
+        }),
+      ),
     exec: (sql) => lite.exec(sql),
     close: () => lite.close(),
   };

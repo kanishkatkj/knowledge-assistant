@@ -4,14 +4,36 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createApp } from '../src/app.ts';
 import { migrate, openDb } from '../src/db.ts';
+import type { Embedder } from '../src/embed.ts';
+import { startIndexer } from '../src/indexer.ts';
+import type { Llm } from '../src/llm.ts';
 import { diskStorage } from '../src/storage.ts';
 
+/** Stands in for the real model: texts sharing words get similar numbers. */
+export const wordEmbedder: Embedder = {
+  passages: async (texts) => texts.map(numbersFor),
+  query: async (text) => numbersFor(text),
+};
+
+function numbersFor(text: string) {
+  const numbers = new Array<number>(384).fill(0.001);
+  for (const word of text.toLowerCase().match(/\p{L}+/gu) ?? []) {
+    let hash = 7;
+    for (const char of word) hash = (hash * 31 + char.codePointAt(0)!) % 384;
+    numbers[hash] += 1;
+  }
+  return numbers;
+}
+
 /** Starts the real app on a free port with an empty in-memory database. */
-export async function startApp(options: { authLimit?: number; production?: boolean; webDir?: string } = {}) {
+export async function startApp(options: { authLimit?: number; production?: boolean; webDir?: string; embedder?: Embedder; llm?: Llm; askLimit?: number } = {}) {
   const dir = await mkdtemp(path.join(tmpdir(), 'ka-test-'));
   const db = await openDb();
   await migrate(db);
-  const app = createApp({ db, storage: diskStorage(dir), authLimit: 1000, ...options });
+  const storage = diskStorage(dir);
+  const embedder = options.embedder ?? wordEmbedder;
+  const indexer = await startIndexer(db, storage, embedder, 1);
+  const app = createApp({ db, storage, indexer, authLimit: 1000, ...options, embedder });
   const server = app.listen(0);
   await new Promise((r) => server.once('listening', r));
   const base = `http://localhost:${(server.address() as AddressInfo).port}`;
@@ -29,7 +51,7 @@ export async function startApp(options: { authLimit?: number; production?: boole
       const set = res.headers.get('set-cookie');
       if (set) cookie = set.split(';')[0];
       const text = await res.text();
-      const json = res.headers.get('content-type')?.includes('json') ? JSON.parse(text) : undefined;
+      const json = res.headers.get('content-type')?.includes('application/json') ? JSON.parse(text) : undefined;
       return { status: res.status, headers: res.headers, text, json };
     }
     return { call, cookie: () => cookie, useCookie: (c: string) => { cookie = c; } };
@@ -45,14 +67,38 @@ export async function startApp(options: { authLimit?: number; production?: boole
   async function stop() {
     server.closeAllConnections();
     await new Promise((r) => server.close(r));
+    await indexer.stop();
     await db.close();
     await rm(dir, { recursive: true, force: true });
   }
-  return { base, db, dir, visitor, user, stop };
+  return { base, indexer, db, dir, visitor, user, stop };
 }
 
 export function pdfForm(name = 'notes.pdf', content: string | Uint8Array<ArrayBuffer> = '%PDF-1.4\ntest') {
   const form = new FormData();
   form.append('file', new Blob([content], { type: 'application/pdf' }), name);
   return form;
+}
+
+/** A small but valid PDF with one line of text per page. An empty string gives a page without text. */
+export function makePdf(pages: string[]) {
+  const objects = ['<</Type/Catalog/Pages 2 0 R>>', '', '<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>'];
+  const kids: string[] = [];
+  for (const text of pages) {
+    const content = text ? `BT /F1 12 Tf 40 200 Td (${text}) Tj ET` : '';
+    objects.push(`<</Length ${content.length}>>\nstream\n${content}\nendstream`);
+    objects.push(`<</Type/Page/Parent 2 0 R/MediaBox[0 0 600 300]/Contents ${objects.length} 0 R/Resources<</Font<</F1 3 0 R>>>>>>`);
+    kids.push(`${objects.length} 0 R`);
+  }
+  objects[1] = `<</Type/Pages/Kids[${kids.join(' ')}]/Count ${kids.length}>>`;
+  let pdf = '%PDF-1.4\n';
+  const offsets = objects.map((object, i) => {
+    const at = pdf.length;
+    pdf += `${i + 1} 0 obj\n${object}\nendobj\n`;
+    return at;
+  });
+  const xref = pdf.length;
+  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  pdf += offsets.map((n) => `${String(n).padStart(10, '0')} 00000 n \n`).join('');
+  return `${pdf}trailer\n<</Size ${objects.length + 1}/Root 1 0 R>>\nstartxref\n${xref}\n%%EOF`;
 }

@@ -29,3 +29,59 @@ The server looks at the first few bytes of a file, because names and file types 
 ## Uploads go through the server
 
 Sending files straight to cloud storage would scale better. Going through the server is simpler and lets it check the file first. The catch is that each upload sits in memory for a moment, which is why the limit is 25 MB.
+
+## Two searches instead of one
+
+Searching by meaning finds a page about load balancing when you ask how to spread traffic. But it's shaky with exact names, like a command option. Matching words is the opposite. So the app runs both and combines them.
+
+Their scores aren't on the same scale, so I only use the order. The higher a passage is in each list, the more points it gets (this is called reciprocal rank fusion).
+
+## Passages stay inside one page
+
+Text is cut into passages of up to about 300 tokens, and each one belongs to a single page. That way a result always has an exact page number. An idea that runs over two pages gets split, which is the downside.
+
+## A small model that runs on the server
+
+The search model is free, works offline and handles Japanese. Nothing you save is sent to another company for search. Bigger models are better, but this one already needs a lot of memory.
+
+## The queue is just a column
+
+Reading a long PDF takes a while, so it happens in the background. Each source has a status in the database: queued, processing, ready or failed. If the server restarts, whatever was unfinished goes back in the queue. This works for one server. With several, I'd need a proper job queue.
+
+If you edit a note while it's being read, the old result is thrown away, so search never ends up showing old text.
+
+## No vector index yet
+
+Search compares your question with every passage you've saved. That's exact, and fast enough for one person's library. An index would be faster with millions of passages but can miss results.
+
+## The AI only sees passages, never the whole library
+
+For a question, the app searches first and gives the model the best passages with numbers on them. The model writes the answer and puts the number after each point. Then the code checks those numbers: ones that don't exist are removed, and an answer with none left isn't shown at all.
+
+That proves an answer points to a real page. It doesn't prove the page says the same thing. Checking that is part of the next step.
+
+## A model on my own computer
+
+Qwen3 4B is free and private, and it fits on a laptop graphics card. Bigger models write better answers. The rest of the app only knows "write text" and "fill in this form", so switching to a hosted model means changing one file.
+
+## Key takeaways work differently
+
+Search finds a few passages, which is no use for "what's this book about?". So a long source is read part by part, each part gets a short summary, and the answer is written from those. The summaries are saved, so the wait only happens once per version. Short sources skip this and are read as they are.
+
+## Not trusting the model to pick the source
+
+"The book I added last week" needs the right book. The model gets a list of titles with "last week" or "yesterday" already worked out, since small models are bad at counting days. It also picked sources when nobody mentioned one, which hid the right page. Now the code ignores a pick unless the question has a time in it or a word from the title. "Yesterday" follows UTC for now, so it can be off late at night.
+
+## The answer appears while it's being written
+
+The server sends one small piece of JSON per line. It's simpler than keeping a two-way connection open. If you press Stop or close the page, the model stops too, and nothing half-finished is saved.
+
+## Things I tried that didn't help
+
+- Letting the AI rewrite every question before searching: slower, and no more right pages
+- Longer instructions about matching meaning: more answers, but not more right ones. A one-line reminder at the end about page numbers worked better (21 to 26 of 50)
+- Smaller passages
+- A second model that re-reads the top results: slower, with no clear gain
+- Giving rare words more weight: 32 of 50 instead of 34
+
+The differences were tiny either way, so I kept the simpler version.

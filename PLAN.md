@@ -15,13 +15,16 @@ Each of these has to show where it came from. If the app can't back something up
 
 - [x] Accounts, notes and PDF upload
 - [ ] Put it online
-- [ ] Search by meaning as well as by exact words
-- [ ] Ask questions and get answers with page numbers
+- [x] Search by meaning as well as by exact words
+- [x] Ask questions and get answers with page numbers
 - [ ] Compare what different sources say
+- [ ] Quizzes and flashcards made from my own notes and PDFs
 - [ ] An insights page
+
+For quizzes, every question has to link to the page it came from, and get checked against that page before I see it. The app should keep my scores, bring back the questions I got wrong, and show which topics I'm weak on.
 
 Handwritten notes come after that. Email is a maybe, because reading someone's inbox needs a lot more care.
 
 ## How I'll know it works
 
-Before tuning the search, I'll write a set of questions where I already know the right page and count how often the app finds it. For comparing sources, I'll put it up against a simpler version and judge the answers without knowing which is which. If the simple one wins, I'll say so here.
+For search, I have a set of questions where I already know the right page, and I count how often the app finds it. For answers, I check whether they point to the right page and whether the app admits it when the answer isn't there. The current scores are in the README. For comparing sources, I'll put it up against a simpler version and judge the answers without knowing which is which. If the simple one wins, I'll say so here.

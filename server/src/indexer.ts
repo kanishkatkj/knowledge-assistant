@@ -1,0 +1,134 @@
+import { splitPages } from './chunk.ts';
+import type { Db } from './db.ts';
+import { toVector, type Embedder } from './embed.ts';
+import { cleanText, readPdf, UnreadableError } from './extract.ts';
+import { logError } from './log.ts';
+import type { Storage } from './storage.ts';
+
+interface Job {
+  id: string;
+  user_id: string;
+  type: 'note' | 'pdf';
+  title: string;
+  body: string | null;
+  file_key: string | null;
+  attempts: number;
+  revision: number;
+}
+
+const MAX_ATTEMPTS = 3;
+
+export interface Indexer {
+  /** Call after queueing a source, so it is picked up at once. */
+  wake(): void;
+  /** Resolves when nothing is left to do. */
+  idle(): Promise<void>;
+  stop(): Promise<void>;
+}
+
+/**
+ * Makes sources searchable in the background, one at a time. The queue is the `status`
+ * column in the database, so waiting work survives a restart.
+ */
+export async function startIndexer(db: Db, storage: Storage, embedder: Embedder, retryMs = 5000): Promise<Indexer> {
+  // Left over from a crash or restart. This assumes only one copy of the server runs.
+  await db.query(`UPDATE sources SET status = 'queued' WHERE status = 'processing'`);
+
+  let stopped = false;
+  let running: Promise<void> | undefined;
+  let again = false;
+  const pause = new AbortController();
+
+  async function claim() {
+    const { rows } = await db.query<Job>(
+      `UPDATE sources SET status = 'processing', attempts = attempts + 1
+       WHERE id = (SELECT id FROM sources WHERE status = 'queued'
+                   ORDER BY attempts, added_at LIMIT 1 FOR UPDATE SKIP LOCKED)
+       RETURNING id, user_id, type, title, body, file_key, attempts, revision`,
+    );
+    return rows[0];
+  }
+
+  async function index(job: Job) {
+    const pages =
+      job.type === 'pdf'
+        ? await readPdf(await storage.get(job.file_key!))
+        : [{ page: null, text: cleanText(job.body ?? '') }];
+    const chunks = splitPages(pages);
+    // The title gives a passage context: "it" on page 9 is about whatever the book is about.
+    const vectors = await embedder.passages(chunks.map((c) => `${job.title}\n${c.text}`));
+
+    await db.transaction(async (tx) => {
+      // If the source was edited or deleted meanwhile, drop this result.
+      const { rows } = await tx.query(
+        `UPDATE sources SET status = 'ready', problem = NULL WHERE id = $1 AND revision = $2 RETURNING id`,
+        [job.id, job.revision],
+      );
+      if (!rows[0]) return;
+      await tx.query('DELETE FROM chunks WHERE source_id = $1', [job.id]);
+      await tx.query(
+        `INSERT INTO chunks (user_id, source_id, position, page, text, embedding)
+         SELECT $1, $2, position, page, text, embedding::vector
+         FROM unnest($3::int[], $4::text[], $5::text[]) WITH ORDINALITY AS t(page, text, embedding, position)`,
+        [job.user_id, job.id, chunks.map((c) => c.page), chunks.map((c) => c.text), vectors.map(toVector)],
+      );
+    });
+  }
+
+  async function work() {
+    do {
+      again = false;
+      for (let job = await claim(); job && !stopped; job = await claim()) {
+        try {
+          await index(job);
+        } catch (err) {
+          const final = err instanceof UnreadableError || job.attempts >= MAX_ATTEMPTS;
+          if (!(err instanceof UnreadableError)) logError(`Indexing failed (try ${job.attempts}):`, err);
+          await db.query(
+            'UPDATE sources SET status = $3, problem = $4 WHERE id = $1 AND revision = $2',
+            [
+              job.id,
+              job.revision,
+              final ? 'failed' : 'queued',
+              final ? (err instanceof UnreadableError ? err.message : 'Something went wrong while reading this.') : null,
+            ],
+          );
+          if (!final) await wait(retryMs, pause.signal);
+        }
+      }
+    } while (again && !stopped);
+  }
+
+  function wake() {
+    if (stopped) return;
+    again = true;
+    running ??= work()
+      .catch((err) => logError('The indexer stopped:', err))
+      .finally(() => {
+        running = undefined;
+        if (again) wake();
+      });
+  }
+
+  wake();
+  return {
+    wake,
+    async idle() {
+      while (running) await running;
+    },
+    async stop() {
+      stopped = true;
+      again = false;
+      pause.abort();
+      await running;
+    },
+  };
+}
+
+function wait(ms: number, signal: AbortSignal) {
+  return new Promise<void>((resolve) => {
+    if (signal.aborted) return resolve();
+    const timer = setTimeout(resolve, ms);
+    signal.addEventListener('abort', () => { clearTimeout(timer); resolve(); }, { once: true });
+  });
+}

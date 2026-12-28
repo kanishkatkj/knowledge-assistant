@@ -1,6 +1,9 @@
 import { fileURLToPath } from 'node:url';
 import { createApp } from './app.ts';
 import { migrate, openDb } from './db.ts';
+import { localEmbedder } from './embed.ts';
+import { startIndexer } from './indexer.ts';
+import { localLlm } from './llm.ts';
 import { diskStorage, s3Storage } from './storage.ts';
 
 const env = process.env;
@@ -27,12 +30,23 @@ const storage =
     : diskStorage(`${root}data/files`);
 
 await migrate(db);
+const embedder = localEmbedder(env.MODEL_DIR ?? `${root}data/models`);
+const llm = localLlm(env.LLM_FILE ?? `${root}data/models/Qwen3-4B-Q4_K_M.gguf`);
+if (!llm) console.log('No AI model found, so asking questions is off. See the README.');
+const indexer = await startIndexer(db, storage, embedder);
 // Hosts set PORT. Locally it may belong to the web server, so the API ignores it there.
 const port = Number(production ? required('PORT') : (env.API_PORT ?? 3001));
-const server = createApp({ db, storage, production, webDir: `${root}web/dist` }).listen(port, () =>
+const server = createApp({ db, storage, embedder, indexer, llm, askLimit: Number(env.ASK_DAILY_LIMIT ?? 200), production, webDir: `${root}web/dist` }).listen(port, () =>
   console.log(`API ready on http://localhost:${port}`),
 );
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
-  process.once(signal, () => server.close(() => db.close().then(() => process.exit(0))));
+  process.once(signal, () => {
+    server.closeIdleConnections();
+    server.close(async () => {
+      await indexer.stop();
+      await db.close();
+      process.exit(0);
+    });
+  });
 }

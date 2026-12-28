@@ -1,5 +1,5 @@
 import { useEffect, useState, type SubmitEvent } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api, messageOf, type Source } from './api.ts';
 
 /** Shows one PDF or note. Without an id in the address, it is a new note. */
@@ -29,6 +29,15 @@ export function SourcePage() {
     }
   }
 
+  async function retry() {
+    try {
+      await api('POST', `/sources/${id}/retry`);
+      navigate('/');
+    } catch (err) {
+      setError(messageOf(err));
+    }
+  }
+
   if (id && !source) {
     return <>{error ? <p className="error" role="alert">{error}</p> : <p>Loading…</p>}<Link to="/">Back to library</Link></>;
   }
@@ -36,13 +45,22 @@ export function SourcePage() {
     <>
       {source?.type === 'pdf' ? <Pdf source={source} /> : <Note key={id} source={source} />}
       {error && <p className="error" role="alert">{error}</p>}
+      {source?.status === 'failed' && (
+        <p>
+          <span className="error">Not searchable. {source.problem}</span>{' '}
+          <button className="link" onClick={retry}>Try again</button>
+        </p>
+      )}
       {source && <DeleteButton onDelete={remove} />}
     </>
   );
 }
 
 function Pdf({ source }: { source: Source }) {
-  const url = `/api/sources/${source.id}/file`;
+  const [params] = useSearchParams();
+  const page = Number(params.get('page'));
+  // The browser's PDF viewer opens at the page named after the #.
+  const url = `/api/sources/${source.id}/file${page > 0 ? `#page=${page}` : ''}`;
   return (
     <>
       <Link to="/">Back to library</Link>

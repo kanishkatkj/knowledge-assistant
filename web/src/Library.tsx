@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, messageOf, type Source } from './api.ts';
+import { SearchBox } from './SearchPage.tsx';
 
 const MAX_PDF_MB = 25;
 const formatDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { dateStyle: 'medium' });
@@ -9,7 +10,6 @@ const formatSize = (bytes: number) =>
 
 export function Library() {
   const [sources, setSources] = useState<Source[]>();
-  const [filter, setFilter] = useState('');
   const [uploading, setUploading] = useState('');
   const [error, setError] = useState('');
   const picker = useRef<HTMLInputElement>(null);
@@ -19,6 +19,18 @@ export function Library() {
       .then((r) => setSources(r.sources))
       .catch((err) => setError(messageOf(err)));
   }, []);
+
+  // While something is being read, check on it every two seconds.
+  const waiting = sources?.some((s) => s.status === 'queued' || s.status === 'processing');
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setInterval(() => {
+      api<{ sources: Source[] }>('GET', '/sources')
+        .then((r) => setSources(r.sources))
+        .catch(() => {}); // the next check may work
+    }, 2000);
+    return () => clearInterval(timer);
+  }, [waiting]);
 
   async function upload(files: File[]) {
     setError('');
@@ -41,9 +53,6 @@ export function Library() {
     setUploading('');
     setError(failed.join(' '));
   }
-
-  const query = filter.trim().toLowerCase();
-  const shown = sources?.filter((s) => s.title.toLowerCase().includes(query));
 
   return (
     <>
@@ -68,26 +77,21 @@ export function Library() {
       {!sources && !error && <p>Loading…</p>}
 
       {sources && sources.length > 0 && (
-        <input
-          type="search"
-          aria-label="Filter by title"
-          placeholder="Filter by title"
-          value={filter}
-          onChange={(e) => setFilter(e.target.value)}
-        />
+        <SearchBox />
       )}
       {sources?.length === 0 && (
         <p className="empty">Your library is empty. Write a note, or upload a PDF of up to {MAX_PDF_MB} MB.</p>
       )}
-      {sources && sources.length > 0 && shown?.length === 0 && <p className="empty">No titles match “{filter}”.</p>}
 
       <ul className="sources">
-        {shown?.map((s) => (
+        {sources?.map((s) => (
           <li key={s.id}>
             <Link to={`/sources/${s.id}`}>
               <span className={`kind ${s.type}`}>{s.type === 'pdf' ? 'PDF' : 'Note'}</span>
               <span className="title">{s.title}</span>
-              <span className="preview">{s.preview}</span>
+              <span className={s.status === 'failed' ? 'preview problem' : 'preview'}>
+                {s.status === 'failed' ? `Not searchable. ${s.problem}` : s.status === 'ready' ? s.preview : 'Getting ready for search…'}
+              </span>
               <span className="meta">
                 {formatDate(s.added_at)}
                 {s.file_size !== null && ` · ${formatSize(s.file_size)}`}

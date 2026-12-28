@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Link, Route, Routes, useNavigate } from 'react-router-dom';
+import { Link, NavLink, Route, Routes, useNavigate } from 'react-router-dom';
 import { api, ApiError, messageOf, type User } from './api.ts';
+import { AskPage } from './AskPage.tsx';
 import { AuthPage } from './AuthPage.tsx';
 import { Library } from './Library.tsx';
+import { SearchPage } from './SearchPage.tsx';
 import { SourcePage } from './SourcePage.tsx';
 
 export function App() {
@@ -41,6 +43,10 @@ export function App() {
     <>
       <header className="topbar">
         <Link to="/" className="brand">Knowledge assistant</Link>
+        <nav>
+          <NavLink to="/" end>Library</NavLink>
+          <NavLink to="/ask">Ask</NavLink>
+        </nav>
         <span className="email">{user.email}</span>
         <button className="quiet" onClick={logOut}>Log out</button>
       </header>
@@ -48,6 +54,8 @@ export function App() {
         {error && <p className="error" role="alert">{error}</p>}
         <Routes>
           <Route path="/" element={<Library />} />
+          <Route path="/ask/:id?" element={<AskPage />} />
+          <Route path="/search" element={<SearchPage />} />
           <Route path="/notes/new" element={<SourcePage key="new" />} />
           <Route path="/sources/:id" element={<SourcePage key="existing" />} />
           <Route path="*" element={<p>This page doesn't exist. <Link to="/">Go to your library</Link></p>} />
