@@ -44,7 +44,7 @@ export function SearchPage() {
 
   return (
     <>
-      <Link to="/">Back to library</Link>
+      <Link to="/library">Back to library</Link>
       <div className="heading"><h1>Search</h1></div>
       <SearchBox key={query} initial={query} />
       {error && <p className="error" role="alert">{error}</p>}

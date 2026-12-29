@@ -1,8 +1,11 @@
 import { useState, type SubmitEvent } from 'react';
 import { api, messageOf, type User } from './api.ts';
+import { Desk } from './Desk.tsx';
 
-export function AuthPage({ onDone }: { onDone: (user: User) => void }) {
-  const [mode, setMode] = useState<'login' | 'signup'>('login');
+type Mode = 'login' | 'signup';
+
+export function AuthPage({ start, onDone }: { start: Mode; onDone: (user: User) => void }) {
+  const [mode, setMode] = useState(start);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [visible, setVisible] = useState(false);
@@ -24,47 +27,50 @@ export function AuthPage({ onDone }: { onDone: (user: User) => void }) {
 
   return (
     <main className="auth">
-      <h1>Knowledge assistant</h1>
-      <p className="muted">Keep your notes and PDFs together in one private library.</p>
-      <form onSubmit={submit}>
-        <label>
-          Email
-          <input name="email" type="email" autoComplete="email" required />
-        </label>
-        <div className="field">
-          <label htmlFor="password">Password</label>
-          <div className="password">
-            <input
-              id="password"
-              name="password"
-              type={visible ? 'text' : 'password'}
-              autoComplete={isLogin ? 'current-password' : 'new-password'}
-              autoCapitalize="none"
-              spellCheck={false}
-              minLength={8}
-              required
-            />
-            <button
-              type="button"
-              aria-label={visible ? 'Hide password' : 'Show password'}
-              title={visible ? 'Hide password' : 'Show password'}
-              onMouseDown={(e) => e.preventDefault()} // keep the cursor in the field
-              onClick={() => setVisible(!visible)}
-            >
-              <EyeIcon crossed={visible} />
-            </button>
+      <Desk />
+      <div className="card">
+        <h1>{isLogin ? 'Welcome back' : 'Create your account'}</h1>
+        <p className="muted">{isLogin ? 'Log in to open your library.' : 'Then add your first notes and PDFs.'}</p>
+        <form onSubmit={submit}>
+          <label>
+            Email
+            <input name="email" type="email" autoComplete="email" required />
+          </label>
+          <div className="field">
+            <label htmlFor="password">Password</label>
+            <div className="password">
+              <input
+                id="password"
+                name="password"
+                type={visible ? 'text' : 'password'}
+                autoComplete={isLogin ? 'current-password' : 'new-password'}
+                autoCapitalize="none"
+                spellCheck={false}
+                minLength={8}
+                required
+              />
+              <button
+                type="button"
+                aria-label={visible ? 'Hide password' : 'Show password'}
+                title={visible ? 'Hide password' : 'Show password'}
+                onMouseDown={(e) => e.preventDefault()} // keep the cursor in the field
+                onClick={() => setVisible(!visible)}
+              >
+                <EyeIcon crossed={visible} />
+              </button>
+            </div>
+            {!isLogin && <small>At least 8 characters</small>}
           </div>
-          {!isLogin && <small>At least 8 characters</small>}
-        </div>
-        {error && <p className="error" role="alert">{error}</p>}
-        <button className="primary" disabled={busy}>{isLogin ? 'Log in' : 'Create account'}</button>
-      </form>
-      <p className="muted">
-        {isLogin ? 'New here?' : 'Already have an account?'}{' '}
-        <button className="link" onClick={() => { setMode(isLogin ? 'signup' : 'login'); setError(''); setVisible(false); }}>
-          {isLogin ? 'Create an account' : 'Log in'}
-        </button>
-      </p>
+          {error && <p className="error" role="alert">{error}</p>}
+          <button className="primary" disabled={busy}>{isLogin ? 'Log in' : 'Create account'}</button>
+        </form>
+        <p className="muted">
+          {isLogin ? 'New here?' : 'Already have an account?'}{' '}
+          <button className="link" onClick={() => { setMode(isLogin ? 'signup' : 'login'); setError(''); setVisible(false); }}>
+            {isLogin ? 'Create an account' : 'Log in'}
+          </button>
+        </p>
+      </div>
     </main>
   );
 }

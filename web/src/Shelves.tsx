@@ -91,9 +91,9 @@ export function Shelves({ sources, arrangement, reload }: { sources: Source[]; a
   }
 
   const list = (files: Source[]) => (
-    <ul className="sources">
+    <ul className="sources cards">
       {files.map((s) => (
-        <li key={s.id}>
+        <li key={s.id} className={`${s.type}${picked.has(s.id) ? ' picked' : ''}`}>
           <label className="pick"><input type="checkbox" checked={picked.has(s.id)} onChange={() => toggle(s.id)} aria-label={`Select ${s.title}`} /></label>
           <Link to={`/sources/${s.id}`}>
             <span className={`kind ${s.type}`}>{s.type === 'pdf' ? 'PDF' : 'Note'}</span>

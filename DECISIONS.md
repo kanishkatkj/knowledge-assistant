@@ -48,6 +48,14 @@ A few things I only found by testing:
 
 It only knows English for now.
 
+## The lamp
+
+The theme switch is a lamp with a string, because the whole look is a study desk: a bright morning or midnight with warm light. The new theme spreads out from the lamp as a circle. The browser does that with view transitions, so it needs no animation library. Older browsers just switch at once, and so does everyone who has asked their device for less motion.
+
+The first theme is set by a few lines in `index.html`, before anything is drawn. Doing it in React would show a flash of the wrong theme on every visit.
+
+The desk is drawn in code (SVG) instead of being a photo. It can change with the theme, stays sharp on any screen, and weighs almost nothing.
+
 ## Sorting changes the library, but can be undone
 
 I could have shown a preview first. But a preview is hard to judge, and you'd want to rename and move things in it anyway. So the app sorts the real library and saves how it looked before. You can fix things, look around, even come back the next day, and then keep it or go back. Nothing changes until the sorting is completely done, so stopping halfway is safe.

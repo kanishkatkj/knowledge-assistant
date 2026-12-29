@@ -23,7 +23,7 @@ export function SourcePage() {
   async function remove() {
     try {
       await api('DELETE', `/sources/${id}`);
-      navigate('/');
+      navigate('/library');
     } catch (err) {
       setError(messageOf(err));
     }
@@ -32,14 +32,14 @@ export function SourcePage() {
   async function retry() {
     try {
       await api('POST', `/sources/${id}/retry`);
-      navigate('/');
+      navigate('/library');
     } catch (err) {
       setError(messageOf(err));
     }
   }
 
   if (id && !source) {
-    return <>{error ? <p className="error" role="alert">{error}</p> : <p>Loading…</p>}<Link to="/">Back to library</Link></>;
+    return <>{error ? <p className="error" role="alert">{error}</p> : <p>Loading…</p>}<Link to="/library">Back to library</Link></>;
   }
   return (
     <>
@@ -63,7 +63,7 @@ function Pdf({ source }: { source: Source }) {
   const url = `/api/sources/${source.id}/file${page > 0 ? `#page=${page}` : ''}`;
   return (
     <>
-      <Link to="/">Back to library</Link>
+      <Link to="/library">Back to library</Link>
       <div className="heading">
         <h1>{source.title}</h1>
         <a className="button" href={url} target="_blank" rel="noreferrer">Open in new tab</a>
@@ -112,14 +112,14 @@ function Note({ source }: { source?: Source }) {
   return (
     <form className="note-editor" onSubmit={save}>
       <div className="heading">
-        <Link to="/" onClick={(e) => { if (changed) { e.preventDefault(); setLeaving(true); } }}>Back to library</Link>
+        <Link to="/library" onClick={(e) => { if (changed) { e.preventDefault(); setLeaving(true); } }}>Back to library</Link>
         <span className="muted" role="status">{changed ? 'Not saved' : source ? 'Saved' : ''}</span>
         <button className="primary" disabled={busy || !changed}>Save</button>
       </div>
       {leaving && changed && (
         <p className="error" role="alert">
           This note has changes you haven't saved.{' '}
-          <Link to="/">Leave without saving</Link>
+          <Link to="/library">Leave without saving</Link>
         </p>
       )}
       {error && <p className="error" role="alert">{error}</p>}
