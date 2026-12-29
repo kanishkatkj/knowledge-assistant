@@ -13,6 +13,10 @@ const input = z.object({
   conversation_id: z.guid().optional(),
 });
 
+const renaming = z.object({
+  title: z.string().transform(cleanText).pipe(z.string().trim().min(1, 'Give the conversation a name.').max(100, 'That name is too long.')),
+});
+
 export function askRoutes(db: Db, embedder: Embedder, llm: Llm | undefined, dailyLimit: number) {
   const router = Router();
 
@@ -27,7 +31,10 @@ export function askRoutes(db: Db, embedder: Embedder, llm: Llm | undefined, dail
   router.get('/', async (_req, res) => {
     llm?.warmUp?.(); // opening the Ask page is a good hint that a question is coming
     const { rows } = await db.query(
-      'SELECT id, title, created_at FROM conversations WHERE user_id = $1 ORDER BY created_at DESC LIMIT 50',
+      // The one used last comes first, not the one started last.
+      `SELECT c.id, c.title, e.last_used FROM conversations c
+       CROSS JOIN LATERAL (SELECT max(created_at) AS last_used FROM exchanges WHERE conversation_id = c.id) e
+       WHERE c.user_id = $1 ORDER BY e.last_used DESC LIMIT 200`,
       [res.locals.user.id],
     );
     res.json({ conversations: rows, available: Boolean(llm) });
@@ -48,6 +55,15 @@ export function askRoutes(db: Db, embedder: Embedder, llm: Llm | undefined, dail
     const exchanges = valid ? await load(req.params.id, res.locals.user.id) : undefined;
     if (!exchanges) return void res.status(404).json({ error: 'That conversation was not found.' });
     res.json({ exchanges });
+  });
+
+  router.put('/:id', async (req, res) => {
+    const { title } = renaming.parse(req.body);
+    const { rows } = z.guid().safeParse(req.params.id).success
+      ? await db.query('UPDATE conversations SET title = $3 WHERE id = $1 AND user_id = $2 RETURNING id', [req.params.id, res.locals.user.id, title])
+      : { rows: [] };
+    if (!rows[0]) return void res.status(404).json({ error: 'That conversation was not found.' });
+    res.status(204).end();
   });
 
   router.delete('/:id', async (req, res) => {

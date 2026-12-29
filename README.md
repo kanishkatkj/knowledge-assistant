@@ -8,6 +8,8 @@ It also compares your sources in the background. If your book and your class not
 
 You can group your files into categories, by hand or with one button. The app can sort everything by subject, or by type like question banks and short notes. If you don't like the result, you can go back to your old arrangement.
 
+Earlier conversations are in a sidebar on the Ask page, where you can rename or delete them.
+
 While reading a PDF, you can put sticky notes on its pages, in five colours. Drag them where you want. A list beside the PDF shows all of them, which is handy for revision.
 
 There is a light and a dark theme. Pull the string of the lamp to switch.

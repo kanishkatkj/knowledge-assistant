@@ -65,6 +65,7 @@ export interface Comparison {
 export interface Conversation {
   id: string;
   title: string;
+  last_used: string;
 }
 
 type Progress =

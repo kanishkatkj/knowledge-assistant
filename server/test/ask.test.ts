@@ -53,6 +53,21 @@ test('answers from the right page, streams the text, and saves the conversation'
   assert.equal((await v.call('GET', '/conversations')).json.conversations[0].title, 'What is a quorum?');
 });
 
+test('lists conversations by last use, and renames them', async () => {
+  const { v } = await withBook('list@example.com');
+  const first = (await ask(v, 'What is a quorum?')).last.conversation_id;
+  const second = (await ask(v, 'What is caching?')).last.conversation_id;
+  const list = async () => (await v.call('GET', '/conversations')).json.conversations as { id: string; title: string }[];
+  assert.deepEqual((await list()).map((c) => c.id), [second, first]);
+  await ask(v, 'How big is it?', first);
+  assert.deepEqual((await list()).map((c) => c.id), [first, second]);
+
+  assert.equal((await v.call('PUT', `/conversations/${first}`, { title: ' Exam prep ' })).status, 204);
+  assert.equal((await list())[0].title, 'Exam prep');
+  assert.equal((await v.call('PUT', `/conversations/${first}`, { title: '  ' })).status, 400);
+  assert.equal((await v.call('PUT', '/conversations/nonsense', { title: 'x' })).status, 404);
+});
+
 test('says so when the answer is not there, without showing the code word', async () => {
   const { v } = await withBook('missing@example.com');
   reply = () => 'NOT_FOUND';
@@ -112,6 +127,7 @@ test("nobody can use or read another person's sources and conversations", async 
   assert.ok(!prompts.some((p) => p.user.includes('majority of replicas')));
   assert.equal((await other.call('GET', `/conversations/${last.conversation_id}`)).status, 404);
   assert.equal((await other.call('POST', '/conversations', { question: 'x', conversation_id: last.conversation_id })).status, 404);
+  assert.equal((await other.call('PUT', `/conversations/${last.conversation_id}`, { title: 'x' })).status, 404);
   await other.call('DELETE', `/conversations/${last.conversation_id}`);
   assert.equal((await owner.call('GET', `/conversations/${last.conversation_id}`)).status, 200);
 });

@@ -258,7 +258,47 @@ section { margin-top: 32px; }
   color: var(--pdf-text); font-size: .78rem; font-weight: 650; line-height: 1.5; text-align: center; text-decoration: none;
 }
 .cited { margin-top: 12px; font-size: .925rem; }
-.ask { margin-top: 16px; }
+.ask { position: sticky; bottom: 0; z-index: 1; margin: 16px -8px 0; padding: 12px 8px; background: linear-gradient(transparent, var(--bg) 14px); }
+
+main:has(.ask-layout) { max-width: 1240px; padding-bottom: 16px; }
+.ask-layout { display: grid; grid-template-columns: 270px minmax(0, 1fr); align-items: start; gap: 32px; }
+.ask-main { display: flex; flex-direction: column; min-height: calc(100vh - 112px); }
+.ask-main .ask { margin-top: auto; }
+.ask-main h1 { margin-bottom: 16px; }
+.history { position: sticky; top: 16px; display: flex; flex-direction: column; max-height: calc(100vh - 32px); padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+.history-top { display: flex; gap: 8px; }
+.history-top .button { flex: 1; justify-content: center; }
+.history-toggle { display: none; }
+.history nav { margin-top: 4px; overflow: auto; }
+.history nav > p { margin: 12px 4px; }
+.history section { margin: 14px 0 0; }
+.history h2 { margin: 0 8px 4px; color: var(--muted); font-size: .8rem; font-weight: 650; }
+.history ul { margin: 0; padding: 0; list-style: none; }
+.history li { display: flex; align-items: center; border-radius: 9px; }
+.history li:hover { background: var(--bg); }
+.history li.active { background: var(--pdf-bg); }
+.history li a { flex: 1; min-width: 0; overflow: hidden; padding: 8px; color: var(--text); text-decoration: none; text-overflow: ellipsis; white-space: nowrap; }
+.history li.active a { color: var(--pdf-text); font-weight: 600; }
+.history li > button { width: 30px; min-height: 34px; padding: 0; justify-content: center; border: 0; background: none; color: var(--muted); }
+.history li > button:hover { color: var(--text); }
+.history li.editing, .history li.editing form { flex-wrap: wrap; gap: 8px; }
+.history li.editing { padding: 8px; background: var(--bg); overflow-wrap: anywhere; }
+.history li.editing form { display: flex; }
+.history li.editing span { width: 100%; }
+.history li.editing button { width: auto; padding: 0 12px; border: 1px solid var(--line); background: var(--surface); color: var(--text); }
+.history li.editing .primary { background: var(--accent); color: var(--on-accent); }
+.history li.editing .danger { color: var(--danger); }
+/* With a mouse, the buttons wait until they are needed, which leaves more room for the names. */
+@media (hover: hover) {
+  .history li:not(:hover, :focus-within, .active, .editing) > button { width: 0; overflow: hidden; }
+}
+@media (max-width: 800px) {
+  .ask-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  .ask-main { min-height: calc(100vh - 210px); }
+  .history { position: static; max-height: 60vh; }
+  .history-toggle { display: inline-flex; }
+  .history:not(.shown) nav { display: none; }
+}
 .plain .comparison {
   display: grid; grid-template-columns: 1fr 1fr; gap: 12px 24px; margin-bottom: 12px; padding: 16px;
   border: 1px solid var(--line); border-radius: 10px; background: var(--surface);
