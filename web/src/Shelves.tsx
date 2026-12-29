@@ -1,6 +1,6 @@
 import { useRef, useState, type SubmitEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { api, messageOf, sortLibrary, type Category, type Source } from './api.ts';
+import { api, ApiError, messageOf, sortLibrary, type Category, type Source } from './api.ts';
 
 export interface Arrangement {
   categories: Category[];
@@ -25,6 +25,7 @@ export function Shelves({ sources, arrangement, reload }: { sources: Source[]; a
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [open, setOpen] = useState<'new' | 'sort'>();
   const [sorting, setSorting] = useState<{ done: number; total: number }>();
+  const [askingDelete, setAskingDelete] = useState(false);
   const [error, setError] = useState('');
   const stop = useRef<AbortController>(undefined);
 
@@ -47,6 +48,18 @@ export function Shelves({ sources, arrangement, reload }: { sources: Source[]; a
 
   async function move(category_id: string | null) {
     if (await change(() => api('POST', '/categories/move', { source_ids: chosen, category_id }))) setPicked(new Set());
+  }
+
+  async function removeChosen() {
+    setAskingDelete(false);
+    await change(async () => {
+      for (const id of chosen) {
+        await api('DELETE', `/sources/${id}`).catch((err) => {
+          if (!(err instanceof ApiError && err.status === 404)) throw err; // already gone, for example deleted in another tab
+        });
+      }
+    });
+    // Files that could not be deleted stay selected, so trying again is one click.
   }
 
   async function create(name: string) {
@@ -73,6 +86,7 @@ export function Shelves({ sources, arrangement, reload }: { sources: Source[]; a
   function toggle(id: string) {
     const next = new Set(picked);
     if (!next.delete(id)) next.add(id);
+    setAskingDelete(false); // the question named another number of files
     setPicked(next);
   }
 
@@ -155,14 +169,21 @@ export function Shelves({ sources, arrangement, reload }: { sources: Source[]; a
 
       {chosen.length > 0 && !sorting && (
         <div className="selection" role="region" aria-label="Selected files">
-          <strong>{count(chosen.length)} selected</strong>
-          <select aria-label="Move to" value="" onChange={(e) => move(e.target.value === 'none' ? null : e.target.value)}>
-            <option value="" disabled>Move to…</option>
-            {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            <option value="none">No category</option>
-          </select>
-          <button onClick={() => { setOpen('new'); window.scrollTo({ top: 0 }); }}>New category</button>
-          <button className="quiet" onClick={() => setPicked(new Set())}>Clear</button>
+          {askingDelete ? (<>
+            <strong>Delete {count(chosen.length)} permanently?</strong>
+            <button className="danger" onClick={removeChosen}>Delete {count(chosen.length)}</button>
+            <button autoFocus onClick={() => setAskingDelete(false)}>Cancel</button>
+          </>) : (<>
+            <strong>{count(chosen.length)} selected</strong>
+            <select aria-label="Move to" value="" onChange={(e) => move(e.target.value === 'none' ? null : e.target.value)}>
+              <option value="" disabled>Move to…</option>
+              {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              <option value="none">No category</option>
+            </select>
+            <button onClick={() => { setOpen('new'); window.scrollTo({ top: 0 }); }}>New category</button>
+            <button className="quiet" onClick={() => setPicked(new Set())}>Clear</button>
+            <button className="quiet danger" onClick={() => setAskingDelete(true)}>Delete</button>
+          </>)}
         </div>
       )}
     </>
