@@ -127,6 +127,8 @@ I ran it on 30 passages I hadn't used for writing the instructions (`npm run eva
 
 One of the other two had a second choice you could argue for, and one showed a sentence that didn't fully prove the answer. It took about 2.5 seconds per question. These were clean texts, though. Pages full of formulas or exercises give fewer questions. If you find a bad one, there's a button to remove it. And a quiz only knows what your file says, so if your notes are wrong, the quiz is too.
 
+Two files often say the same thing in different words, and that used to give the same question twice. Now a new question is compared with the ones you already have. On question pairs I hadn't used for writing the instructions (`npm run eval:repeats -- --check`), it was right for 11 of 12. It caught all six repeats, and wrongly called one pair a repeat: the mean and the variance of a Poisson distribution, which have the same answer.
+
 ## How good is the syllabus check?
 
 I wrote two small syllabuses and paired them with notes that cover some topics and not others, so I knew the right result for each topic. I used one while writing the instructions. The other was only for checking (`npm run eval:syllabus -- --check`):
@@ -163,6 +165,7 @@ React and Vite on the front, Node and Express on the back, Postgres for data, Ty
 - `server/src/compare.ts`: finding where sources agree and disagree
 - `server/src/categories.ts`, `organise.ts`: categories, and sorting files into them
 - `server/src/questions.ts`, `quizzes.ts`: writing and checking quiz questions, scores and reviews
+- `server/src/repeats.ts`: noticing two questions about the same fact
 - `server/src/coverage.ts`, `syllabus.ts`: reading a syllabus and looking for its topics in your notes
 - `web/src/SyllabusPage.tsx`: the syllabus page
 - `web/src/QuizzesPage.tsx`, `QuizPage.tsx`: making and taking a quiz

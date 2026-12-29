@@ -2,15 +2,18 @@ import assert from 'node:assert/strict';
 import { after, before, beforeEach, test } from 'node:test';
 import type { Llm, Prompt } from '../src/llm.ts';
 import { readDraft, worthAsking } from '../src/questions.ts';
+import { places } from '../src/quizzes.ts';
 import { makePdf, pdfForm, startApp } from './helpers.ts';
 
 // A stand-in for the AI model that asks about the sentence it gets, and marks its own answer as right.
 let written = 0;
 let bad = (_sentence: string) => false;
+let same = (_pair: string) => false;
 const llm: Llm = {
   async write({ system, user }: Prompt) {
     if (system.startsWith('List the main topics')) return '1. Storage\n2. Voting';
     if (system.startsWith('Which topic')) return /quorum/i.test(user) ? 'Voting' : 'Storage';
+    if (system.startsWith('Two questions')) return same(user) ? 'yes' : 'no';
     if (system.startsWith('A teacher marks')) return user.includes('Answer: right') ? 'yes' : 'no';
     if (system.startsWith('Answer a multiple-choice')) return bad(user) ? 'X' : /([A-D])\. right/.exec(user)![1];
     written++;
@@ -23,7 +26,7 @@ const llm: Llm = {
 let app: Awaited<ReturnType<typeof startApp>>;
 before(async () => { app = await startApp({ llm }); });
 after(() => app.stop());
-beforeEach(() => { written = 0; bad = () => false; });
+beforeEach(() => { written = 0; bad = () => false; same = () => false; });
 
 type Visitor = Awaited<ReturnType<typeof app.user>>;
 interface Shown { id: string; question: string; options: string[]; topic: string; answer?: number; picked?: number; correct?: boolean; quote?: string; page?: number; title?: string }
@@ -115,6 +118,60 @@ test('flashcards show the answer and let people judge themselves', async () => {
   assert.equal(done.json.item.correct, false);
   assert.equal((await v.call('GET', '/quizzes')).json.due, 1);
   assert.equal((await v.call('POST', `/quizzes/${deck.id}/answers`, { question_id: deck.items[1].id, picked: 0 })).status, 400);
+});
+
+test('the right answer is in every place equally often, and never three times in a row', () => {
+  for (const count of [1, 2, 3, 4, 5, 10, 30, 50]) for (let round = 0; round < 40; round++) {
+    const all = places(count);
+    const times = [0, 1, 2, 3].map((p) => all.filter((x) => x === p).length);
+    assert.equal(all.length, count);
+    assert.ok(Math.max(...times) - Math.min(...times) <= 1, String(all));
+    assert.ok(!all.some((p, i) => p === all[i - 1] && p === all[i - 2]), String(all));
+  }
+  assert.ok(new Set(Array.from({ length: 40 }, () => places(1)[0])).size > 1); // still by chance
+});
+
+test('the places are used in a real quiz', async () => {
+  const v = await app.user('places@example.com');
+  const animals = ['Cats', 'Dogs', 'Birds', 'Fish', 'Horses', 'Snakes', 'Frogs', 'Bears'];
+  const id = (await v.call('POST', '/sources/notes', { title: 'Zoo', body: animals.map((a, i) => `${a} live in a very special part number ${i} of the zoo.`).join(' ') })).json.source.id;
+  await app.indexer.idle();
+  const quiz = await make(v, { source_ids: [id], count: 8 });
+  assert.equal(quiz.items.length, 8);
+  assert.deepEqual([0, 1, 2, 3].map((p) => quiz.items.filter((i) => rightPlace(i) === p).length), [2, 2, 2, 2]);
+});
+
+test('the same fact is asked only once, even when two files say it', async () => {
+  const v = await app.user('repeats@example.com');
+  const note = async (title: string, body: string) => (await v.call('POST', '/sources/notes', { title, body })).json.source.id as string;
+  const a = await note('A', 'Replicas hold copies of the same data.');
+  const b = await note('B', 'Replicas hold copies of the same data everywhere.');
+  await app.indexer.idle();
+  same = (pair) => /everywhere/.test(pair);
+  assert.equal((await make(v, { source_ids: [a, b] })).items.length, 1);
+
+  // Made one file at a time, both questions stay, but they never meet in one quiz.
+  const w = await app.user('repeats-apart@example.com');
+  const ids = [];
+  for (const [title, body] of [['A', 'Replicas hold copies of the same data.'], ['B', 'Replicas hold copies of the same data everywhere.']]) {
+    ids.push((await w.call('POST', '/sources/notes', { title, body })).json.source.id as string);
+  }
+  await app.indexer.idle();
+  const one = await make(w, { source_ids: [ids[0]] });
+  assert.equal(one.items.length, 1);
+  assert.equal((await make(w, { source_ids: [ids[1]] })).items.length, 1);
+  assert.equal((await make(w, { source_ids: ids })).items.length, 1);
+  await answer(w, one.id, one.items[0], false);
+  assert.deepEqual((await make(w, { source_ids: ids })).items.map((i) => i.id), [one.items[0].id]);
+});
+
+test('questions from before the check are compared too', async () => {
+  const { v, id } = await withBook('old-questions@example.com');
+  await make(v, { source_ids: [id] });
+  await app.db.query('UPDATE questions SET meaning = NULL, fact = NULL WHERE source_id = $1', [id]);
+  await app.db.query(`UPDATE questions SET question = 'What about the same thing?', options = '["right 1", "b", "c", "d"]' WHERE source_id = $1`, [id]);
+  same = () => true;
+  assert.equal((await make(v, { source_ids: [id] })).items.length, 1);
 });
 
 test('a timed quiz gives nothing away until it is over', async () => {

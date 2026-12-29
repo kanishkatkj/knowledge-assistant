@@ -83,7 +83,7 @@ export function createApp({ db, storage, embedder, indexer, llm, askLimit = 200,
   app.use('/api/conversations', requireUser(db), askRoutes(db, embedder, llm, askLimit));
   app.use('/api/categories', requireUser(db), categoryRoutes(db, llm));
   app.use('/api/comparisons', requireUser(db), compareRoutes(db, Boolean(llm)));
-  app.use('/api/quizzes', requireUser(db), quizRoutes(db, llm));
+  app.use('/api/quizzes', requireUser(db), quizRoutes(db, embedder, llm));
   app.use('/api/syllabuses', requireUser(db), syllabusRoutes(db, embedder, llm));
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'Not found.' });

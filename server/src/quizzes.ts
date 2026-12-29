@@ -2,9 +2,11 @@ import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
 import type { Db } from './db.ts';
+import { toVector, type Embedder } from './embed.ts';
 import type { Llm } from './llm.ts';
 import { logError } from './log.ts';
 import { findTopics, pickTopic, worthAsking, writeQuestion } from './questions.ts';
+import { CLOSE, meaningOf, repeats, type Asked } from './repeats.ts';
 
 const page = z.number().int().min(1).max(100_000).optional();
 const making = z.object({
@@ -64,7 +66,7 @@ interface Item {
   page: number | null;
 }
 
-export function quizRoutes(db: Db, llm: Llm | undefined, makeLimit = 60) {
+export function quizRoutes(db: Db, embedder: Embedder, llm: Llm | undefined, makeLimit = 60) {
   const router = Router();
   const missing = { error: 'That quiz was not found.' };
 
@@ -222,8 +224,8 @@ export function quizRoutes(db: Db, llm: Llm | undefined, makeLimit = 60) {
 
     if (!wanted.source_ids) {
       const ids = wanted.review
-        ? await pick(db, 'user_id = $1 AND due_at <= now() ORDER BY due_at, random()', [userId], wanted.count)
-        : await pick(db, 'user_id = $1 AND lower(topic) = lower($2) ORDER BY box, due_at NULLS FIRST, random()', [userId, wanted.topic], wanted.count);
+        ? await pick(db, 'user_id = $1 AND due_at <= now()', 'due_at, random()', [userId], wanted.count)
+        : await pick(db, 'user_id = $1 AND lower(topic) = lower($2)', 'box, due_at NULLS FIRST, random()', [userId, wanted.topic], wanted.count);
       if (ids.length === 0) return void res.status(400).json({ error: wanted.review ? 'Nothing to review right now.' : 'There are no questions about that topic.' });
       const quiz_id = await save(db, userId, wanted.review ? 'Review' : wanted.topic!, wanted.mode, ids, wanted.minutes);
       return void res.type('application/x-ndjson').send(`${JSON.stringify({ type: 'done', quiz_id })}\n`);
@@ -252,18 +254,26 @@ export function quizRoutes(db: Db, llm: Llm | undefined, makeLimit = 60) {
       const IN_SCOPE = `user_id = $1 AND source_id = ANY($2) AND EXISTS (SELECT 1 FROM chunks c WHERE c.id = chunk_id
         AND ($3::int IS NULL OR c.page >= $3) AND ($4::int IS NULL OR c.page <= $4))`;
       const params = [userId, scope.ids, scope.first, scope.last];
-      // Questions that were written but never answered come first, for example from a quiz that was stopped.
-      const ids = await pick(db, `${IN_SCOPE} AND due_at IS NULL ORDER BY random()`, params, wanted.count);
+      // Questions that were written but never answered come first, for example from a quiz that was
+      // stopped. Not when the same fact was already asked in other words.
+      await compareOld(db, embedder, llm, userId, stop.signal);
+      const ids = await pick(
+        db,
+        `${IN_SCOPE} AND due_at IS NULL AND NOT EXISTS (SELECT 1 FROM questions t WHERE t.user_id = $1 AND t.source_id = ANY($2)
+           AND NOT t.removed AND t.due_at IS NOT NULL AND coalesce(t.fact, t.id) = coalesce(questions.fact, questions.id))`,
+        'random()', params, wanted.count,
+      );
       send({ type: 'progress', done: ids.length, total: wanted.count });
       for (let tries = 0; ids.length < wanted.count && tries < wanted.count * MAX_TRIES; tries++) {
-        const made = await makeOne(db, llm, userId, scope, stop.signal);
+        const made = await makeOne(db, embedder, llm, userId, scope, stop.signal);
         if (made === 'nothing left') break;
         if (!made) continue;
         ids.push(made);
         send({ type: 'progress', done: ids.length, total: wanted.count });
       }
       if (ids.length < wanted.count) {
-        ids.push(...(await pick(db, `${IN_SCOPE} AND due_at IS NOT NULL AND id <> ALL($5) ORDER BY due_at`, [...params, ids], wanted.count - ids.length)));
+        ids.push(...(await pick(db, `${IN_SCOPE} AND due_at IS NOT NULL
+          AND coalesce(fact, id) NOT IN (SELECT coalesce(fact, id) FROM questions WHERE id = ANY($5))`, 'due_at', [...params, ids], wanted.count - ids.length)));
       }
       stop.signal.throwIfAborted();
       if (ids.length === 0) {
@@ -285,9 +295,14 @@ export function quizRoutes(db: Db, llm: Llm | undefined, makeLimit = 60) {
   return router;
 }
 
-/** Question ids. `where` is always one of the fixed texts above, never something a person typed. */
-async function pick(db: Db, where: string, params: unknown[], limit: number) {
-  const { rows } = await db.query<{ id: string }>(`SELECT id FROM questions WHERE NOT removed AND ${where} LIMIT ${Number(limit)}`, params);
+/** Question ids, never two about the same fact. `where` and `order` are always one of the fixed texts above, never something a person typed. */
+async function pick(db: Db, where: string, order: string, params: unknown[], limit: number) {
+  const { rows } = await db.query<{ id: string }>(
+    `SELECT id FROM (
+       SELECT DISTINCT ON (coalesce(fact, id)) id, box, due_at FROM questions WHERE NOT removed AND ${where} ORDER BY coalesce(fact, id), ${order}
+     ) facts ORDER BY ${order} LIMIT ${Number(limit)}`,
+    params,
+  );
   return rows.map((r) => r.id);
 }
 
@@ -300,16 +315,32 @@ function shuffled<T>(list: T[]) {
   return result;
 }
 
+/**
+ * Where the right answer goes in each question. Plain luck sometimes gives the same letter four times
+ * in a row, so every place is used equally often and never more than twice in a row.
+ */
+export function places(count: number): number[] {
+  const order = shuffled([0, 1, 2, 3]);
+  const all = Array.from({ length: count }, (_, i) => order[i % 4]);
+  for (;;) {
+    const mixed = shuffled(all);
+    if (!mixed.some((p, i) => p === mixed[i - 1] && p === mixed[i - 2])) return mixed;
+  }
+}
+
 async function save(db: Db, userId: string, title: string, mode: string, questionIds: string[], minutes?: number) {
   return db.transaction(async (tx) => {
     const { rows: [quiz] } = await tx.query<{ id: string }>(
       'INSERT INTO quizzes (user_id, title, mode, seconds) VALUES ($1, $2, $3, $4) RETURNING id', [userId, title.slice(0, 300), mode, minutes ? minutes * 60 : null],
     );
+    const right = places(questionIds.length);
     for (const [i, id] of shuffled(questionIds).entries()) {
+      const choices = shuffled([1, 2, 3]);
+      choices.splice(right[i], 0, 0);
       // Selecting from questions, because its file may have been deleted meanwhile.
       await tx.query(
         'INSERT INTO quiz_items (quiz_id, question_id, position, choices) SELECT $1, id, $3, $4::jsonb FROM questions WHERE id = $2',
-        [quiz.id, id, i, JSON.stringify(shuffled([0, 1, 2, 3]))],
+        [quiz.id, id, i, JSON.stringify(choices)],
       );
     }
     return quiz.id;
@@ -318,7 +349,7 @@ async function save(db: Db, userId: string, title: string, mode: string, questio
 
 /** Tries one sentence. Gives the id of the new question, or undefined when it wasn't good enough. */
 async function makeOne(
-  db: Db, llm: Llm, userId: string, scope: { ids: string[]; first: number | null; last: number | null }, signal: AbortSignal,
+  db: Db, embedder: Embedder, llm: Llm, userId: string, scope: { ids: string[]; first: number | null; last: number | null }, signal: AbortSignal,
 ): Promise<string | 'nothing left' | undefined> {
   signal.throwIfAborted();
   // The least used passages first, so a quiz covers all of the file and not just its start.
@@ -339,19 +370,51 @@ async function makeOne(
   const move = (to: number | null) => db.query('UPDATE chunks SET quiz_next = $2 WHERE id = $1', [chunk.id, to]);
   if (!sentence) {
     await move(null);
-    return makeOne(db, llm, userId, scope, signal);
+    return makeOne(db, embedder, llm, userId, scope, signal);
   }
   const draft = await writeQuestion(llm, chunk, sentence, { signal });
-  const topic = draft && (await pickTopic(llm, draft, await topicsOf(db, llm, chunk.source_id, signal), signal));
+  const asked = draft && { question: draft.question, answer: draft.options[0] };
+  const [meaning] = asked ? await embedder.passages([meaningOf(asked)]) : [];
+  const twin = asked && (await findTwin(db, llm, userId, asked, meaning, signal));
+  // In another file or on other pages it may stay, because someone can make a quiz about only those.
+  const repeated = twin && scope.ids.includes(twin.source_id) && (scope.first === null || (twin.page ?? 0) >= scope.first) && (scope.last === null || (twin.page ?? 0) <= scope.last);
+  const topic = draft && !repeated && (await pickTopic(llm, draft, await topicsOf(db, llm, chunk.source_id, signal), signal));
   signal.throwIfAborted();
   await move(next + 1);
-  if (!draft) return undefined;
+  if (!draft || repeated) return undefined;
   const { rows: [made] } = await db.query<{ id: string }>(
-    `INSERT INTO questions (user_id, source_id, chunk_id, question, options, topic, quote)
-     SELECT user_id, source_id, id, $2, $3::jsonb, $4, $5 FROM chunks WHERE id = $1 ON CONFLICT DO NOTHING RETURNING id`,
-    [chunk.id, draft.question, JSON.stringify(draft.options), topic, draft.quote],
+    `INSERT INTO questions (user_id, source_id, chunk_id, question, options, topic, quote, meaning, fact)
+     SELECT user_id, source_id, id, $2, $3::jsonb, $4, $5, $6::vector, $7 FROM chunks WHERE id = $1 ON CONFLICT DO NOTHING RETURNING id`,
+    [chunk.id, draft.question, JSON.stringify(draft.options), topic, draft.quote, toVector(meaning), twin?.fact ?? null],
   );
   return made?.id;
+}
+
+/** A question the person already has about the same fact. Meaning finds the closest ones, and the AI decides. */
+async function findTwin(db: Db, llm: Llm, userId: string, asked: Asked, meaning: number[], signal: AbortSignal) {
+  const { rows } = await db.query<Asked & { source_id: string; page: number | null; fact: string }>(
+    `SELECT n.question, n.options->>0 AS answer, n.source_id, c.page, coalesce(n.fact, n.id) AS fact FROM questions n JOIN chunks c ON c.id = n.chunk_id
+     WHERE n.user_id = $1 AND NOT n.removed AND 1 - (n.meaning <=> $2::vector) >= $3 ORDER BY n.meaning <=> $2::vector LIMIT 4`,
+    [userId, toVector(meaning), CLOSE],
+  );
+  for (const other of rows) {
+    if (await repeats(llm, asked, other, signal)) return other;
+    signal.throwIfAborted();
+  }
+  return undefined;
+}
+
+/** Compares the questions that were written before the app looked for repeats. */
+async function compareOld(db: Db, embedder: Embedder, llm: Llm, userId: string, signal: AbortSignal) {
+  const { rows } = await db.query<Asked & { id: string }>(
+    `SELECT id, question, options->>0 AS answer FROM questions WHERE user_id = $1 AND meaning IS NULL AND NOT removed ORDER BY created_at, id`, [userId],
+  );
+  for (const old of rows) {
+    const [meaning] = await embedder.passages([meaningOf(old)]);
+    const twin = await findTwin(db, llm, userId, old, meaning, signal);
+    signal.throwIfAborted();
+    await db.query('UPDATE questions SET meaning = $2::vector, fact = $3 WHERE id = $1', [old.id, toVector(meaning), twin?.fact ?? null]);
+  }
 }
 
 const PIECES = 12;

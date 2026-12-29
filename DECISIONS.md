@@ -120,6 +120,14 @@ A missed question comes back right away. A right answer moves it further into th
 
 The right answer is only sent to the browser after you answer. Otherwise anyone could find it in the developer tools.
 
+## The same fact is asked once
+
+My notes and my textbook say many of the same things, so a quiz about both asked how a TCP connection starts, twice. The app now finds the closest existing questions by meaning, and the AI decides whether they ask for the same fact. Closeness alone isn't enough: "how many bits does an IPv4 address have" and the same question about IPv6 look almost identical.
+
+If two questions were made from separate files, both are kept, because you might want a quiz about just one of the files. They never end up in the same quiz, though.
+
+The right answer used to land on A, B, C or D by pure luck, which sometimes gives the same letter four times in a row. Now each letter is used equally often, and never more than twice in a row.
+
 ## The clock runs on the server
 
 In a timed quiz the browser only shows the countdown. The server remembers when you started and refuses answers that come too late, so reloading the page or changing the computer's clock gives nobody extra time. It also doesn't say whether an answer was right until the quiz is over.
