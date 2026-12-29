@@ -117,6 +117,64 @@ test('flashcards show the answer and let people judge themselves', async () => {
   assert.equal((await v.call('POST', `/quizzes/${deck.id}/answers`, { question_id: deck.items[1].id, picked: 0 })).status, 400);
 });
 
+test('a timed quiz gives nothing away until it is over', async () => {
+  const { v, id } = await withBook('timed@example.com');
+  const quiz = await make(v, { source_ids: [id], minutes: 10 });
+  const get = async () => (await v.call('GET', `/quizzes/${quiz.id}`)).json;
+  let now = await get();
+  assert.deepEqual([now.items, now.quiz.total, now.quiz.seconds, now.quiz.passed], [[], 3, 600, null]);
+
+  await v.call('POST', `/quizzes/${quiz.id}/start`);
+  now = await get();
+  assert.equal(now.items.length, 3);
+  assert.ok(now.quiz.passed < 5);
+  const reply = (await answer(v, quiz.id, now.items[0], true)).json.item;
+  assert.deepEqual(Object.keys(reply).sort(), ['id', 'options', 'picked', 'question', 'topic']);
+  assert.ok(!(await get()).items.some((i: Shown) => 'answer' in i || 'correct' in i));
+
+  await answer(v, quiz.id, now.items[1], false);
+  await answer(v, quiz.id, now.items[2], true);
+  const end = await get();
+  assert.equal(end.quiz.exam, false);
+  assert.deepEqual(end.items.map((i: Shown) => i.correct), [true, false, true]);
+});
+
+test('a quiz about many files leaves out the syllabus', async () => {
+  const { v, id } = await withBook('no-syllabus@example.com');
+  const syllabus = (await v.call('POST', '/sources/notes', { title: 'Syllabus', body: 'Replicas hold copies of the same data in this course.' })).json.source.id;
+  await app.indexer.idle();
+  await app.db.query('INSERT INTO syllabuses (user_id, source_id) SELECT user_id, id FROM sources WHERE id = $1', [syllabus]);
+  const quiz = await make(v, { source_ids: [id, syllabus] });
+  assert.equal(quiz.items.length, 3);
+  const { rows } = await app.db.query('SELECT 1 FROM questions WHERE source_id = $1', [syllabus]);
+  assert.equal(rows.length, 0);
+});
+
+test('the clock of a timed quiz runs on the server', async () => {
+  const { v, id } = await withBook('clock@example.com');
+  const quiz = await make(v, { source_ids: [id], minutes: 1 });
+  const hidden = await app.db.query<{ id: string }>('SELECT question_id AS id FROM quiz_items WHERE quiz_id = $1', [quiz.id]);
+  assert.equal((await v.call('POST', `/quizzes/${quiz.id}/answers`, { question_id: hidden.rows[0].id, picked: 0 })).status, 409);
+  await v.call('POST', `/quizzes/${quiz.id}/start`);
+  const { items } = (await v.call('GET', `/quizzes/${quiz.id}`)).json;
+  await answer(v, quiz.id, items[0], true);
+  await app.db.query("UPDATE quizzes SET started_at = now() - interval '2 minutes' WHERE id = $1", [quiz.id]);
+  await v.call('POST', `/quizzes/${quiz.id}/start`); // starting again doesn't give more time
+  assert.equal((await answer(v, quiz.id, items[1], true)).json.error, 'The time is up.');
+  const end = (await v.call('GET', `/quizzes/${quiz.id}`)).json;
+  assert.deepEqual(end.items.map((i: Shown) => i.correct), [true, null, null]);
+  assert.equal(typeof end.items[1].answer, 'number');
+  assert.equal(end.quiz.passed, 60);
+  assert.equal((await v.call('GET', '/quizzes')).json.quizzes[0].finished, true);
+
+  const early = await make(v, { source_ids: [id], minutes: 5 });
+  await v.call('POST', `/quizzes/${early.id}/start`);
+  await v.call('POST', `/quizzes/${early.id}/finish`);
+  assert.equal((await v.call('GET', `/quizzes/${early.id}`)).json.quiz.exam, false);
+  assert.equal((await make(v, { source_ids: [id], minutes: 5, mode: 'cards' })).status, 400);
+  assert.equal((await make(v, { source_ids: [id], count: 51 })).status, 400);
+});
+
 test('keeps to the chosen pages, reuses waiting questions, and writes no second one about a sentence', async () => {
   const { v, id } = await withBook('pages-quiz@example.com');
   const one = await make(v, { source_ids: [id], first_page: 2, last_page: 2 });
@@ -196,6 +254,7 @@ test('unusable questions are recognised', () => {
   assert.equal(draft('How many?', ['two', 'three', 'four']), 'incomplete');
   assert.equal(draft('Which of the following is a number?'), 'does not work as a flashcard');
   assert.equal(readDraft('SKIP', 'q'), 'not worth asking');
+  assert.equal(readDraft('Question: What does a deadlock need?\nRight: hold and wait, no preemption\nWrong: no preemption, wait and hold\nWrong: one thread\nWrong: a full disk', 'q'), 'same list in another order');
 });
 
 test('exercises are not turned into questions', () => {

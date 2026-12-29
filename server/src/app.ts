@@ -16,6 +16,7 @@ import type { Llm } from './llm.ts';
 import { logError } from './log.ts';
 import { MAX_PDF_MB, sourceRoutes } from './sources.ts';
 import { stickyRoutes } from './stickies.ts';
+import { syllabusRoutes } from './syllabus.ts';
 import type { Storage } from './storage.ts';
 
 interface Options {
@@ -83,6 +84,7 @@ export function createApp({ db, storage, embedder, indexer, llm, askLimit = 200,
   app.use('/api/categories', requireUser(db), categoryRoutes(db, llm));
   app.use('/api/comparisons', requireUser(db), compareRoutes(db, Boolean(llm)));
   app.use('/api/quizzes', requireUser(db), quizRoutes(db, llm));
+  app.use('/api/syllabuses', requireUser(db), syllabusRoutes(db, embedder, llm));
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'Not found.' });
   });

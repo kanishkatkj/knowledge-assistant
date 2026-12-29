@@ -186,6 +186,9 @@ export interface QuizSummary {
   title: string;
   mode: QuizMode;
   created_at: string;
+  /** The time limit, when there is one. */
+  seconds: number | null;
+  finished: boolean;
   total: number;
   answered: number;
   correct: number;
@@ -215,6 +218,7 @@ export interface QuizItem {
 interface QuizWanted {
   mode: QuizMode;
   count: number;
+  minutes?: number;
   source_ids?: string[];
   first_page?: number;
   last_page?: number;
@@ -225,3 +229,34 @@ interface QuizWanted {
 /** Makes a quiz and gives its id. New questions take a few seconds each. */
 export const makeQuiz = (wanted: QuizWanted, signal: AbortSignal, onProgress: (event: SortProgress) => void) =>
   stream<SortProgress, { type: 'done'; quiz_id: string }>('/quizzes', wanted, signal, onProgress).then((r) => r.quiz_id);
+
+export interface Syllabus {
+  id: string;
+  source_id: string;
+  title: string;
+  checked_at: string | null;
+  /** Files were added after the last check. */
+  outdated: boolean;
+  total: number;
+  covered: number;
+}
+
+export interface SyllabusTopic {
+  id: string;
+  unit: string;
+  name: string;
+  /** Empty when it hasn't been checked, or when the file it was found in is gone. */
+  state: 'covered' | 'mentioned' | 'missing' | null;
+  source_id: string | null;
+  title: string | null;
+  page: number | null;
+  quote: string | null;
+}
+
+type CheckProgress = { type: 'progress'; step: 'read' | 'check'; done: number; total: number };
+
+/** Reads a new syllabus or checks a known one again, and gives its id. */
+export const checkSyllabus = (what: { source_id: string } | { id: string }, signal: AbortSignal, onProgress: (event: CheckProgress) => void) =>
+  stream<CheckProgress, { type: 'done'; syllabus_id: string }>(
+    'id' in what ? `/syllabuses/${what.id}/check` : '/syllabuses', 'id' in what ? {} : what, signal, onProgress,
+  ).then((r) => r.syllabus_id);

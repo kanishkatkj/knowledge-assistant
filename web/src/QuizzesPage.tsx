@@ -78,7 +78,7 @@ export function QuizzesPage() {
       )}
 
       {available
-        ? <Maker sources={sources} categories={categories} making={making} onMake={make} onStop={() => { stop.current?.abort(); setMaking(undefined); }} />
+        ? <Maker sources={sources} categories={categories} making={making} timed={mode === 'choice'} onMake={make} onStop={() => { stop.current?.abort(); setMaking(undefined); }} />
         : <p className="empty">New questions need the AI model, which isn't set up on this server yet. The README explains how.</p>}
 
       {topics.length > 0 && (
@@ -88,7 +88,7 @@ export function QuizzesPage() {
           <ul className="plain topics">
             {topics.map((t) => (
               <li key={t.topic}>
-                <span>{t.topic}{t.total > 1 && t.correct / t.total < 0.7 && <em>Needs work</em>}</span>
+                <span>{t.topic}{t.total > 1 && t.correct / t.total < 0.7 && <em>Needs work</em>}{t.total > 1 && t.correct / t.total >= 0.8 && <em className="strong">Strong</em>}</span>
                 <span className="muted">{t.correct} of {t.total} right</span>
                 <button aria-label={`Practise ${t.topic}`} disabled={Boolean(making)} onClick={() => make({ topic: t.topic, count: TOPIC_SIZE })}>Practise</button>
                 <span className="bar" aria-hidden="true"><i style={{ width: `${(t.correct / t.total) * 100}%` }} /></span>
@@ -113,11 +113,11 @@ export function QuizzesPage() {
 function Row({ quiz: q, onRemove }: { quiz: QuizSummary; onRemove: () => void }) {
   const [asking, setAsking] = useState(false);
   const when = new Date(q.created_at).toLocaleDateString('en', { month: 'short', day: 'numeric' });
-  const state = q.answered < q.total ? `${q.answered} of ${q.total} answered` : `${q.correct} of ${q.total} ${q.mode === 'cards' ? 'known' : 'right'}`;
+  const state = q.answered < q.total && !q.finished ? `${q.answered} of ${q.total} answered` : `${q.correct} of ${q.total} ${q.mode === 'cards' ? 'known' : 'right'}`;
   return (
     <li>
       <Link to={`/quiz/${q.id}`}>{q.title}</Link>
-      <span className="muted">{q.mode === 'cards' ? 'Flashcards' : 'Quiz'} · {when} · {state}</span>
+      <span className="muted">{q.mode === 'cards' ? 'Flashcards' : q.seconds ? `Timed quiz, ${q.seconds / 60} min` : 'Quiz'} · {when} · {state}</span>
       {asking ? (
         <span className="ask-delete">
           <button className="danger" onClick={onRemove}>Delete</button>
@@ -128,16 +128,23 @@ function Row({ quiz: q, onRemove }: { quiz: QuizSummary; onRemove: () => void })
   );
 }
 
-function Maker({ sources, categories, making, onMake, onStop }: {
+const SIZES = [5, 10, 15, 20, 30, 50];
+const MAX_SIZE = 50;
+
+function Maker({ sources, categories, making, timed, onMake, onStop }: {
+  /** Flashcards have no time limit. */
+  timed: boolean;
   sources: Source[];
   categories: Category[];
   making?: { done: number; total: number };
-  onMake: (wanted: { source_ids: string[]; count: number; first_page?: number; last_page?: number }) => void;
+  onMake: (wanted: { source_ids: string[]; count: number; minutes?: number; first_page?: number; last_page?: number }) => void;
   onStop: () => void;
 }) {
   const [params] = useSearchParams();
   const [about, setAbout] = useState(params.get('source') ?? 'all');
-  const [count, setCount] = useState(10);
+  const [count, setCount] = useState('10');
+  const [other, setOther] = useState(false);
+  const [minutes, setMinutes] = useState('');
   const [first, setFirst] = useState('');
   const [last, setLast] = useState('');
   const file = sources.find((s) => s.id === about);
@@ -148,7 +155,7 @@ function Maker({ sources, categories, making, onMake, onStop }: {
     event.preventDefault();
     const chosen = file ? [file] : about === 'all' ? sources : sources.filter((s) => s.category_id === about);
     const pages = file?.type === 'pdf' ? { first_page: Number(first) || undefined, last_page: Number(last) || undefined } : {};
-    onMake({ source_ids: chosen.map((s) => s.id), count, ...pages });
+    onMake({ source_ids: chosen.map((s) => s.id), count: Number(count), minutes: (timed && Number(minutes)) || undefined, ...pages });
   }
 
   return (
@@ -167,7 +174,18 @@ function Maker({ sources, categories, making, onMake, onStop }: {
           <label>To page<input type="number" min={Number(first) || 1} placeholder="Last" value={last} onChange={(e) => setLast(e.target.value)} disabled={Boolean(making)} /></label>
         </>
       )}
-      <label>Questions<select value={count} onChange={(e) => setCount(Number(e.target.value))} disabled={Boolean(making)}>{[5, 10, 20].map((n) => <option key={n}>{n}</option>)}</select></label>
+      <label>
+        Questions
+        {other
+          ? <input type="number" min={1} max={MAX_SIZE} required autoFocus placeholder={`1 to ${MAX_SIZE}`} value={count} onChange={(e) => setCount(e.target.value)} disabled={Boolean(making)} />
+          : (
+            <select value={count} disabled={Boolean(making)} onChange={(e) => { if (e.target.value === 'other') { setOther(true); setCount(''); } else setCount(e.target.value); }}>
+              {SIZES.map((n) => <option key={n}>{n}</option>)}
+              <option value="other">Other…</option>
+            </select>
+          )}
+      </label>
+      {timed && <label>Minutes<input type="number" min={1} max={300} placeholder="No limit" value={minutes} onChange={(e) => setMinutes(e.target.value)} disabled={Boolean(making)} /></label>}
       {making ? (
         <div className="making">
           <progress aria-label="Questions ready" max={making.total} value={making.done} />

@@ -14,7 +14,9 @@ Earlier conversations are in a sidebar on the Ask page, where you can rename or 
 
 While reading a PDF, you can put sticky notes on its pages, in five colours. Drag them where you want. A list beside the PDF shows all of them, which is handy for revision.
 
-The Quiz page turns your files into multiple-choice questions or flashcards. Every answer shows the sentence it comes from, with a link to the page. Questions you miss come back, the ones you know come back later and later, and you can see which topics need work.
+The Quiz page turns your files into multiple-choice questions or flashcards. Every answer shows the sentence it comes from, with a link to the page. Questions you miss come back, the ones you know come back later and later, and you can see which topics are strong and which need work. You choose how many questions you want, up to 50. Set a time limit and it works like an exam: the clock runs, and you see the answers only at the end.
+
+On the Syllabus page you can upload your course syllabus. The app lists its topics, looks for each one in your notes, and shows what's explained, what's only mentioned, and what's missing. After that you can also ask things like "do I have all the notes for my syllabus?"
 
 There is a light and a dark theme. Pull the string of the lamp to switch.
 
@@ -125,6 +127,17 @@ I ran it on 30 passages I hadn't used for writing the instructions (`npm run eva
 
 One of the other two had a second choice you could argue for, and one showed a sentence that didn't fully prove the answer. It took about 2.5 seconds per question. These were clean texts, though. Pages full of formulas or exercises give fewer questions. If you find a bad one, there's a button to remove it. And a quiz only knows what your file says, so if your notes are wrong, the quiz is too.
 
+## How good is the syllabus check?
+
+I wrote two small syllabuses and paired them with notes that cover some topics and not others, so I knew the right result for each topic. I used one while writing the instructions. The other was only for checking (`npm run eval:syllabus -- --check`):
+
+| Topics judged correctly | Short pages | One long note per file |
+|---|---|---|
+| Used while writing | 21 of 21 | 21 of 21 |
+| Only for checking | 27 of 28 | 27 of 28 |
+
+It read every topic from both. A topic only counts as explained if the app can show the sentence, but that sentence can still be a poor match: it once took advice about estimates as an explanation of Agile. These were short, clean texts, so expect more mistakes with a messy PDF. It also can't tell if your notes on a topic are deep enough. It only tells you there are some.
+
 ## What doesn't work yet
 
 Comparing is slow, around 10 seconds per passage on my laptop. So for each source it only reads the 30 passages closest to something in your other sources, and it can miss things in a long book.
@@ -150,6 +163,8 @@ React and Vite on the front, Node and Express on the back, Postgres for data, Ty
 - `server/src/compare.ts`: finding where sources agree and disagree
 - `server/src/categories.ts`, `organise.ts`: categories, and sorting files into them
 - `server/src/questions.ts`, `quizzes.ts`: writing and checking quiz questions, scores and reviews
+- `server/src/coverage.ts`, `syllabus.ts`: reading a syllabus and looking for its topics in your notes
+- `web/src/SyllabusPage.tsx`: the syllabus page
 - `web/src/QuizzesPage.tsx`, `QuizPage.tsx`: making and taking a quiz
 - `server/src/library.ts`: questions about the library itself
 - `server/src/stickies.ts`: sticky notes on PDF pages

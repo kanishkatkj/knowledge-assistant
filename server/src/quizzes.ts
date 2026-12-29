@@ -9,7 +9,9 @@ import { findTopics, pickTopic, worthAsking, writeQuestion } from './questions.t
 const page = z.number().int().min(1).max(100_000).optional();
 const making = z.object({
   mode: z.enum(['choice', 'cards']),
-  count: z.number().int().min(1).max(30),
+  count: z.number().int().min(1, 'Ask for at least one question.').max(50, 'A quiz can have up to 50 questions.'),
+  /** A time limit for the whole quiz. */
+  minutes: z.number().int().min(1, 'Give yourself at least a minute.').max(300, 'The time limit can be up to 300 minutes.').optional(),
   /** What the questions are about: some files, or `review` for the ones that are due, or `topic` for one topic. */
   source_ids: z.array(z.guid()).min(1, 'Choose at least one file.').max(5000).optional(),
   first_page: page,
@@ -17,7 +19,8 @@ const making = z.object({
   review: z.literal(true).optional(),
   topic: z.string().min(1).max(100).optional(),
 }).refine((m) => [m.source_ids, m.review, m.topic].filter(Boolean).length === 1, 'Choose what the quiz is about.')
-  .refine((m) => !m.first_page || !m.last_page || m.first_page <= m.last_page, 'The first page comes after the last page.');
+  .refine((m) => !m.first_page || !m.last_page || m.first_page <= m.last_page, 'The first page comes after the last page.')
+  .refine((m) => !m.minutes || m.mode === 'choice', 'Only multiple-choice quizzes can have a time limit.');
 
 const answering = z.object({
   question_id: z.guid(),
@@ -33,6 +36,19 @@ type Event = { type: 'progress'; done: number; total: number } | { type: 'done';
 const WAITS = [1, 3, 7, 16, 35];
 // Tries per wanted question before giving up on a file where nothing works.
 const MAX_TRIES = 6;
+
+// An answer sent in the last second still has to travel.
+const GRACE = 2;
+
+interface Quiz {
+  id: string;
+  title: string;
+  mode: 'choice' | 'cards';
+  seconds: number | null;
+  /** Seconds since the start, by the server's clock. */
+  passed: number | null;
+  finished: boolean;
+}
 
 interface Item {
   id: string;
@@ -60,7 +76,8 @@ export function quizRoutes(db: Db, llm: Llm | undefined, makeLimit = 60) {
   router.get('/', async (_req, res) => {
     const userId = res.locals.user.id;
     const { rows: quizzes } = await db.query(
-      `SELECT q.id, q.title, q.mode, q.created_at, count(*)::int AS total,
+      `SELECT q.id, q.title, q.mode, q.created_at, q.seconds, count(*)::int AS total,
+         q.finished_at IS NOT NULL OR coalesce(now() > q.started_at + make_interval(secs => q.seconds), false) AS finished,
          count(i.correct)::int AS answered, (count(*) FILTER (WHERE i.correct))::int AS correct
        FROM quizzes q JOIN quiz_items i ON i.quiz_id = q.id JOIN questions n ON n.id = i.question_id
        WHERE q.user_id = $1 AND NOT n.removed GROUP BY q.id ORDER BY q.created_at DESC LIMIT 100`,
@@ -81,8 +98,10 @@ export function quizRoutes(db: Db, llm: Llm | undefined, makeLimit = 60) {
   });
 
   const load = async (id: string, userId: string) => {
-    const { rows: [quiz] } = await db.query<{ id: string; title: string; mode: 'choice' | 'cards' }>(
-      'SELECT id, title, mode FROM quizzes WHERE id = $1 AND user_id = $2', [id, userId],
+    const { rows: [quiz] } = await db.query<Quiz>(
+      `SELECT id, title, mode, seconds, extract(epoch FROM coalesce(finished_at, now()) - started_at)::float8 AS passed, finished_at IS NOT NULL AS finished
+       FROM quizzes WHERE id = $1 AND user_id = $2`,
+      [id, userId],
     );
     if (!quiz) return undefined;
     const { rows: items } = await db.query<Item>(
@@ -91,7 +110,9 @@ export function quizRoutes(db: Db, llm: Llm | undefined, makeLimit = 60) {
        WHERE i.quiz_id = $1 AND NOT n.removed ORDER BY i.position`,
       [id],
     );
-    return { quiz, items };
+    // In a timed quiz nothing is given away before it is over, like in an exam.
+    const over = quiz.finished || (quiz.passed !== null && quiz.passed > quiz.seconds! + GRACE) || items.every((i) => i.correct !== null);
+    return { quiz, items, exam: quiz.seconds !== null && !over };
   };
 
   /** The right answer only goes out once the question is answered, except for flashcards. */
@@ -103,10 +124,33 @@ export function quizRoutes(db: Db, llm: Llm | undefined, makeLimit = 60) {
     return { ...base, correct, picked: picked === null ? null : choices.indexOf(picked), answer: choices.indexOf(0), quote, source_id, title, page };
   }
 
+  /** An answered question while the clock still runs. */
+  function sealed({ id, question, options, choices, topic, picked }: Item) {
+    return { id, question, topic, options: choices.map((c) => options[c]), picked: picked === null ? null : choices.indexOf(picked) };
+  }
+
   router.get('/:id', async (req, res) => {
     const found = await load(req.params.id, res.locals.user.id);
     if (!found) return void res.status(404).json(missing);
-    res.json({ quiz: found.quiz, items: found.items.map((i) => show(i, found.quiz.mode === 'cards')) });
+    const { quiz: { id, title, mode, seconds, passed }, items, exam } = found;
+    const quiz = { id, title, mode, seconds, exam, total: items.length, passed: passed === null ? null : Math.min(passed, seconds!) };
+    // The questions of a timed quiz stay hidden until the clock runs.
+    if (exam && passed === null) return void res.json({ quiz, items: [] });
+    res.json({ quiz, items: items.map((i) => (exam ? sealed(i) : show(i, mode === 'cards' || seconds !== null))) });
+  });
+
+  router.post('/:id/start', async (req, res) => {
+    await db.query('UPDATE quizzes SET started_at = now() WHERE id = $1 AND user_id = $2 AND seconds IS NOT NULL AND started_at IS NULL', [req.params.id, res.locals.user.id]);
+    res.status(204).end();
+  });
+
+  router.post('/:id/finish', async (req, res) => {
+    await db.query(
+      `UPDATE quizzes SET finished_at = least(now(), started_at + make_interval(secs => seconds))
+       WHERE id = $1 AND user_id = $2 AND started_at IS NOT NULL AND finished_at IS NULL`,
+      [req.params.id, res.locals.user.id],
+    );
+    res.status(204).end();
   });
 
   router.delete('/:id', async (req, res) => {
@@ -120,6 +164,8 @@ export function quizRoutes(db: Db, llm: Llm | undefined, makeLimit = 60) {
     const item = found?.items.find((i) => i.id === question_id);
     if (!found || !item) return void res.status(404).json(missing);
     if ((found.quiz.mode === 'cards') !== (knew !== undefined)) return void res.status(400).json({ error: 'Pick an answer.' });
+    if (found.quiz.seconds !== null && !found.exam && item.correct === null) return void res.status(409).json({ error: 'The time is up.' });
+    if (found.exam && found.quiz.passed === null) return void res.status(409).json({ error: "This quiz hasn't started yet." });
     const option = picked === undefined ? null : item.choices[picked];
     const correct = knew ?? option === 0;
     await db.transaction(async (tx) => {
@@ -142,6 +188,15 @@ export function quizRoutes(db: Db, llm: Llm | undefined, makeLimit = 60) {
     });
     const after = (await load(req.params.id, res.locals.user.id))?.items.find((i) => i.id === question_id);
     if (!after) return void res.status(404).json(missing);
+    if (found.exam) {
+      // The last answer stops the clock.
+      await db.query(
+        `UPDATE quizzes SET finished_at = now() WHERE id = $1 AND finished_at IS NULL
+           AND NOT EXISTS (SELECT 1 FROM quiz_items i JOIN questions n ON n.id = i.question_id WHERE i.quiz_id = $1 AND NOT n.removed AND i.correct IS NULL)`,
+        [req.params.id],
+      );
+      return void res.json({ item: sealed(after) });
+    }
     res.json({ item: show(after, true) });
   });
 
@@ -170,12 +225,15 @@ export function quizRoutes(db: Db, llm: Llm | undefined, makeLimit = 60) {
         ? await pick(db, 'user_id = $1 AND due_at <= now() ORDER BY due_at, random()', [userId], wanted.count)
         : await pick(db, 'user_id = $1 AND lower(topic) = lower($2) ORDER BY box, due_at NULLS FIRST, random()', [userId, wanted.topic], wanted.count);
       if (ids.length === 0) return void res.status(400).json({ error: wanted.review ? 'Nothing to review right now.' : 'There are no questions about that topic.' });
-      const quiz_id = await save(db, userId, wanted.review ? 'Review' : wanted.topic!, wanted.mode, ids);
+      const quiz_id = await save(db, userId, wanted.review ? 'Review' : wanted.topic!, wanted.mode, ids, wanted.minutes);
       return void res.type('application/x-ndjson').send(`${JSON.stringify({ type: 'done', quiz_id })}\n`);
     }
 
     const { rows: sources } = await db.query<{ id: string; title: string; status: string }>(
-      'SELECT id, title, status FROM sources WHERE id = ANY($1) AND user_id = $2 ORDER BY added_at DESC', [wanted.source_ids, userId],
+      // A syllabus only names topics, so it is left out unless it was chosen by itself.
+      `SELECT id, title, status FROM sources WHERE id = ANY($1) AND user_id = $2
+         AND (cardinality($1::uuid[]) = 1 OR id NOT IN (SELECT source_id FROM syllabuses WHERE user_id = $2)) ORDER BY added_at DESC`,
+      [wanted.source_ids, userId],
     );
     if (sources.length === 0) return void res.status(404).json({ error: 'Those files were not found.' });
     const ready = sources.filter((s) => s.status === 'ready');
@@ -213,7 +271,7 @@ export function quizRoutes(db: Db, llm: Llm | undefined, makeLimit = 60) {
       } else {
         const title = ready.length === 1 ? ready[0].title : `${ready[0].title} and ${ready.length - 1} more`;
         const pages = scope.first || scope.last ? `, pages ${scope.first ?? 1} to ${scope.last ?? 'the end'}` : '';
-        send({ type: 'done', quiz_id: await save(db, userId, title + pages, wanted.mode, ids) });
+        send({ type: 'done', quiz_id: await save(db, userId, title + pages, wanted.mode, ids, wanted.minutes) });
       }
     } catch (err) {
       if (!stop.signal.aborted) {
@@ -242,10 +300,10 @@ function shuffled<T>(list: T[]) {
   return result;
 }
 
-async function save(db: Db, userId: string, title: string, mode: string, questionIds: string[]) {
+async function save(db: Db, userId: string, title: string, mode: string, questionIds: string[], minutes?: number) {
   return db.transaction(async (tx) => {
     const { rows: [quiz] } = await tx.query<{ id: string }>(
-      'INSERT INTO quizzes (user_id, title, mode) VALUES ($1, $2, $3) RETURNING id', [userId, title.slice(0, 300), mode],
+      'INSERT INTO quizzes (user_id, title, mode, seconds) VALUES ($1, $2, $3, $4) RETURNING id', [userId, title.slice(0, 300), mode, minutes ? minutes * 60 : null],
     );
     for (const [i, id] of shuffled(questionIds).entries()) {
       // Selecting from questions, because its file may have been deleted meanwhile.

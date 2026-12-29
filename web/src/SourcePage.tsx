@@ -118,6 +118,7 @@ function Note({ source }: { source?: Source }) {
       <div className="heading">
         <Link to="/library" onClick={(e) => { if (changed) { e.preventDefault(); setLeaving(true); } }}>Back to library</Link>
         <span className="muted" role="status">{changed ? 'Not saved' : source ? 'Saved' : ''}</span>
+        {source?.status === 'ready' && !changed && /syllab|curricul/i.test(source.title) && <Link className="button" to="/syllabus">Check my notes against it</Link>}
         {source?.status === 'ready' && !changed && <Link className="button" to={`/quiz?source=${source.id}`}>Quiz me</Link>}
         <button className="primary" disabled={busy || !changed}>Save</button>
       </div>

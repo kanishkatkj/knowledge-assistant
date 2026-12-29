@@ -23,6 +23,8 @@ Each of these has to show where it came from. If the app can't back something up
 - [x] Home page, light and dark theme with a lamp to switch
 - [x] Sticky notes on the pages of a PDF
 - [x] Quizzes and flashcards made from my own notes and PDFs
+- [x] Timed quizzes, with strong and weak points
+- [x] Check my notes against my syllabus
 - [ ] An insights page
 
 For quizzes, every question links to the page it came from, and gets checked against that page before I see it. Weak topics should also show up on the insights page later.

@@ -5,6 +5,7 @@ import { toVector, type Embedder } from './embed.ts';
 import { aboutLibrary, answerAboutLibrary } from './library.ts';
 import type { Llm } from './llm.ts';
 import { searchAll, type Result } from './search.ts';
+import { aboutSyllabus, answerAboutSyllabus } from './syllabus.ts';
 
 export interface Citation {
   number: number;
@@ -59,6 +60,7 @@ interface Context {
 
 /** Answers a question using only the user's own sources. */
 export async function answerQuestion(ctx: Context, question: string, history: Exchange[], options = { compare: true }): Promise<Exchange> {
+  if (aboutSyllabus(question)) return answerAboutSyllabus(ctx.db, ctx.userId, question);
   const library = aboutLibrary(question);
   if (library) return answerAboutLibrary(ctx.db, ctx.userId, question, library.kind);
 

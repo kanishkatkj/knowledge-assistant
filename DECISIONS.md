@@ -120,6 +120,20 @@ A missed question comes back right away. A right answer moves it further into th
 
 The right answer is only sent to the browser after you answer. Otherwise anyone could find it in the developer tools.
 
+## The clock runs on the server
+
+In a timed quiz the browser only shows the countdown. The server remembers when you started and refuses answers that come too late, so reloading the page or changing the computer's clock gives nobody extra time. It also doesn't say whether an answer was right until the quiz is over.
+
+Questions you didn't get to count in the score, but they aren't added to your reviews. Running out of time isn't the same as not knowing.
+
+## A topic is covered only with a sentence to prove it
+
+For the syllabus check I first asked the AI whether a passage explains a topic. It said yes too easily. A passage about switching threads counted as "CPU scheduling", and an exam question about conditional probability counted as notes on it. Now it also has to copy the sentence that explains the topic. The code checks that the sentence is really there and isn't an exercise, and the AI judges that one sentence again.
+
+It also said there was nothing on "Domain Name System" when the notes said "DNS". The code now matches short names with long ones before asking.
+
+The Ask page answers syllabus questions from the saved check instead of asking the AI again. That way it always says the same as the Syllabus page.
+
 ## Counting is the database's job
 
 I asked "how many documents does my library has as of now" and the answer was my own question with a page number behind it. Two things went wrong. The AI only sees a few passages, and no passage says how many files there are. And the check that every answer must point to a page was happy, because there was a page number.

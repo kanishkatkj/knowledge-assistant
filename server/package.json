@@ -13,7 +13,8 @@
     "eval:synthesis": "node eval/synthesis.ts",
     "eval:scans": "node eval/scans.ts",
     "eval:sorting": "node eval/sorting.ts",
-    "eval:quiz": "node eval/quiz.ts"
+    "eval:quiz": "node eval/quiz.ts",
+    "eval:syllabus": "node eval/syllabus.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1197.0",

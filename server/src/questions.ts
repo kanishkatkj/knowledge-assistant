@@ -66,6 +66,9 @@ export function readDraft(reply: string, quote: string): Draft | string {
   if (!question || options.length !== 4 || options.some((o) => !o)) return 'incomplete';
   if (question.length > 300 || options.some((o) => o.length > 200)) return 'too long';
   if (new Set(options.map((o) => o.toLowerCase().replace(/\s+/g, ''))).size < 4) return 'same option twice';
+  // "hold and wait, no preemption" and "no preemption, wait and hold" are the same list.
+  const lists = options.filter((o) => o.includes(',')).map((o) => (o.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).filter((w) => w !== 'and').sort().join(' '));
+  if (new Set(lists).size < lists.length) return 'same list in another order';
   if (options.some((o) => /\b(all|none|both|neither) of (the|these|them)\b/i.test(o))) return 'all or none of the above';
   if (/\b(passage|the (text|author|sentence|statement|excerpt|document|note|scenario)|this section)\b/i.test(question)) return 'needs the page to make sense';
   if (/\bwhich (one )?of (the following|these)\b/i.test(question)) return 'does not work as a flashcard';
