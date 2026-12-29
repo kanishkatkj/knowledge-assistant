@@ -19,7 +19,8 @@
     "eval:answers": "npm run eval:answers -w server --",
     "eval:pick": "npm run eval:pick -w server --",
     "eval:compare": "npm run eval:compare -w server --",
-    "eval:synthesis": "npm run eval:synthesis -w server --"
+    "eval:synthesis": "npm run eval:synthesis -w server --",
+    "eval:scans": "npm run eval:scans -w server --"
   },
   "devDependencies": {
     "concurrently": "^10.1.0",

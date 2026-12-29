@@ -52,19 +52,23 @@ export async function startIndexer(db: Db, storage: Storage, embedder: Embedder,
   }
 
   async function index(job: Job) {
+    // A long book takes minutes, so stop early if it was deleted or edited, or the server is closing.
+    // When closing, it stays 'processing', and the next start picks it up again.
+    const wanted = async () => {
+      const { rows } = await db.query('SELECT 1 FROM sources WHERE id = $1 AND revision = $2', [job.id, job.revision]);
+      return !stopped && rows.length > 0;
+    };
     const pages =
       job.type === 'pdf'
-        ? await readPdf(storage, job.file_key!, job.file_size!)
+        ? await readPdf(storage, job.file_key!, job.file_size!, wanted)
         : [{ page: null, text: cleanText(job.body ?? '') }];
+    if (!pages) return;
     const chunks = splitPages(pages);
     // The title gives a passage context: "it" on page 9 is about whatever the book is about.
     const texts = chunks.map((c) => `${job.title}\n${c.text}`);
     const vectors: number[][] = [];
-    // A long book takes minutes, so stop early if it was deleted or edited, or the server is closing.
-    // When closing, it stays 'processing', and the next start picks it up again.
     for (let i = 0; i < texts.length; i += STEP) {
-      const { rows: wanted } = await db.query('SELECT 1 FROM sources WHERE id = $1 AND revision = $2', [job.id, job.revision]);
-      if (stopped || !wanted[0]) return;
+      if (!(await wanted())) return;
       vectors.push(...(await embedder.passages(texts.slice(i, i + STEP))));
     }
 

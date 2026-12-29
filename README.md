@@ -55,6 +55,18 @@ So it knows when to say "I don't know", but it's right about the page only half 
 
 An answer takes about 2 seconds on an RTX 4060 laptop, after half a minute to load the model.
 
+## Can it read scans?
+
+Yes, if they're printed and in English. I turned 128 pages of Git's manual into bad scans (tilted, blurry and speckled) and had the app read them back. `npm run eval:scans` runs it.
+
+| | |
+|---|---|
+| Words read correctly | 97.9% (worst page 81%) |
+| Right page in the top 5, real text | 33 of 50 |
+| Right page in the top 5, scans | 33 of 50 |
+
+These scans are made by a script, so a crumpled photocopy will do worse. It takes around 1.6 seconds a page on my laptop, in the background.
+
 ## How good is the comparing?
 
 I wrote small made-up libraries with agreements and conflicts hidden in them. I used two to choose the settings. The third I only used for checking (`npm run eval:compare -- --check`):
@@ -80,7 +92,7 @@ Better, but it's a small test, and only 12 of those questions are from the third
 
 Comparing is slow, around 10 seconds per passage on my laptop. So for each source it only reads the 30 passages closest to something in your other sources, and it can miss things in a long book.
 
-Scanned PDFs don't work yet, because there's no text in them to read.
+Handwriting doesn't work reliably, and scans in other languages than English don't work at all.
 
 PDFs can be up to 500 MB and 5,000 pages. A long book takes a while before you can search it, around 4 minutes for 500 pages on my laptop.
 
@@ -93,6 +105,7 @@ React and Vite on the front, Node and Express on the back, Postgres for data, Ty
 - `server/src/auth.ts`: signing up, logging in, logging out
 - `server/src/sources.ts`: notes and PDFs
 - `server/src/extract.ts`, `chunk.ts`, `embed.ts`: turning a PDF into searchable passages
+- `server/src/ocr.ts`: reading scanned pages
 - `server/src/indexer.ts`: doing that in the background
 - `server/src/search.ts`: the search itself
 - `server/src/answer.ts`: working out what a question needs, then writing the answer

@@ -34,6 +34,20 @@ Now a file goes to disk as it arrives, and it's read back in 1 MB pieces. The pi
 
 Big books are still slow to prepare. The search model needs about a fifth of a second per passage, so a 500-page book takes roughly 4 minutes in the background.
 
+## Reading scans with Tesseract
+
+A scan is a photo of a page, so there's no text in it to search. Tesseract reads the text out of the picture. It's free, and it runs on the same machine as the app, so pages don't get sent to another company. The AI model I use for answers can't look at pictures.
+
+A page is only read this way if it's mostly picture and has almost no text. That way a book with a few scanned pages works too, and normal PDFs stay fast.
+
+A few things I only found by testing:
+
+- Tesseract can't read a page that's upside down or on its side. Lines of text look like stripes, so the app checks which way they run and turns the page first.
+- A page with one word on it took over a minute, because Tesseract studied every speck of dust. Now the empty part is cut off first.
+- It "reads" words in photos too. Those come with a low confidence score, so they're thrown away.
+
+It only knows English for now.
+
 ## Two searches instead of one
 
 Searching by meaning finds a page about load balancing when you ask how to spread traffic. But it's shaky with exact names, like a command option. Matching words is the opposite. So the app runs both and combines them.

@@ -113,14 +113,14 @@ test('a stored file that cannot be read ends in a clear failure', async () => {
   assert.match(source.problem, /went wrong/); // not "damaged", because trying again may help
 });
 
-test('explains why a scanned or damaged PDF is not searchable', async () => {
+test('explains why an empty or damaged PDF is not searchable', async () => {
   const v = await app.user('unreadable@example.com');
-  const scan = (await v.call('POST', '/sources/pdfs', pdfForm('scan.pdf', makePdf([''])))).json.source.id;
+  const blank = (await v.call('POST', '/sources/pdfs', pdfForm('blank.pdf', makePdf([''])))).json.source.id;
   const broken = (await v.call('POST', '/sources/pdfs', pdfForm('broken.pdf', '%PDF-1.4\nnonsense'))).json.source.id;
   await app.indexer.idle();
-  const scanned = await statusOf(v, scan);
-  assert.equal(scanned.status, 'failed');
-  assert.match(scanned.problem, /scan/);
+  const empty = await statusOf(v, blank);
+  assert.equal(empty.status, 'failed');
+  assert.match(empty.problem, /No readable text/);
   assert.match((await statusOf(v, broken)).problem, /damaged/);
 });
 

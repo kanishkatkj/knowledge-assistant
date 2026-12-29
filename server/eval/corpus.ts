@@ -27,7 +27,7 @@ async function readDoc(name: string) {
 
 const flat = (text: string) => text.replace(/\s+/g, ' ').toLowerCase();
 const names = [...new Set(questions.map((q) => q.doc))];
-const docs = new Map(await Promise.all(names.map(async (n) => [n, await readDoc(n)] as const)));
+export const docs = new Map(await Promise.all(names.map(async (n) => [n, await readDoc(n)] as const)));
 
 /** For each question, the pages that contain its answer. */
 export const rightPages = questions.map((q) => {
@@ -45,7 +45,7 @@ export const { rows: [user] } = await db.query<{ id: string }>(
 // Turning text into numbers is the slow part, so the results are kept between runs.
 const cacheFile = fileURLToPath(new URL('../../data/eval-cache.json', import.meta.url));
 const cache: Record<string, number[]> = existsSync(cacheFile) ? JSON.parse(await readFile(cacheFile, 'utf8')) : {};
-async function cached(texts: string[]) {
+export async function cached(texts: string[]) {
   const keys = texts.map((t) => createHash('sha256').update(t).digest('hex'));
   const missing = texts.filter((_, i) => !cache[keys[i]]);
   const made = await embedder.passages(missing);
@@ -70,6 +70,7 @@ for (const [name, pages] of docs) {
   }
   total += chunks.length;
 }
-await writeFile(cacheFile, JSON.stringify(cache));
+export const saveCache = () => writeFile(cacheFile, JSON.stringify(cache));
+await saveCache();
 const pageCount = [...docs.values()].reduce((n, p) => n + p.length, 0);
 console.log(`${docs.size} documents, ${pageCount} pages, ${total} passages, indexed in ${((Date.now() - started) / 1000).toFixed(1)}s`);

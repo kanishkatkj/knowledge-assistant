@@ -89,7 +89,7 @@ export function Library() {
               <span className={`kind ${s.type}`}>{s.type === 'pdf' ? 'PDF' : 'Note'}</span>
               <span className="title">{s.title}</span>
               <span className={s.status === 'failed' ? 'preview problem' : 'preview'}>
-                {s.status === 'failed' ? `Not searchable. ${s.problem}` : s.status === 'ready' ? s.preview : 'Getting ready for search. A long book can take several minutes.'}
+                {s.status === 'failed' ? `Not searchable. ${s.problem}` : s.status === 'ready' ? s.preview : 'Getting ready for search. Long or scanned books can take a while.'}
               </span>
               <span className="meta">
                 {formatDate(s.added_at)}
