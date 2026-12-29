@@ -1,6 +1,9 @@
-import { useEffect, useState, type SubmitEvent } from 'react';
+import { lazy, Suspense, useEffect, useState, type SubmitEvent } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api, messageOf, type Source } from './api.ts';
+
+// The PDF viewer is big, so it is only loaded when a PDF is opened.
+const PdfReader = lazy(() => import('./PdfReader.tsx'));
 
 /** Shows one PDF or note. Without an id in the address, it is a new note. */
 export function SourcePage() {
@@ -58,17 +61,17 @@ export function SourcePage() {
 
 function Pdf({ source }: { source: Source }) {
   const [params] = useSearchParams();
-  const page = Number(params.get('page'));
-  // The browser's PDF viewer opens at the page named after the #.
-  const url = `/api/sources/${source.id}/file${page > 0 ? `#page=${page}` : ''}`;
+  const page = Math.max(1, Math.floor(Number(params.get('page'))) || 1);
   return (
     <>
       <Link to="/library">Back to library</Link>
       <div className="heading">
         <h1>{source.title}</h1>
-        <a className="button" href={url} target="_blank" rel="noreferrer">Open in new tab</a>
+        <a className="button" href={`/api/sources/${source.id}/file#page=${page}`} target="_blank" rel="noreferrer">Open in new tab</a>
       </div>
-      <iframe className="pdf-view" src={url} title={source.title} />
+      <Suspense fallback={<p>Loading…</p>}>
+        <PdfReader key={`${source.id} ${page}`} sourceId={source.id} startPage={page} />
+      </Suspense>
     </>
   );
 }

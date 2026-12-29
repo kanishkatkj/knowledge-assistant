@@ -14,6 +14,7 @@ import { searchRoutes } from './search.ts';
 import type { Llm } from './llm.ts';
 import { logError } from './log.ts';
 import { MAX_PDF_MB, sourceRoutes } from './sources.ts';
+import { stickyRoutes } from './stickies.ts';
 import type { Storage } from './storage.ts';
 
 interface Options {
@@ -74,6 +75,7 @@ export function createApp({ db, storage, embedder, indexer, llm, askLimit = 200,
     res.json({ ok: true });
   });
   app.use('/api/auth', authRoutes(db, { secureCookies: production, authLimit }));
+  app.use('/api/sources/:source/stickies', requireUser(db), stickyRoutes(db));
   app.use('/api/sources', requireUser(db), sourceRoutes(db, storage, indexer));
   app.use('/api/search', requireUser(db), searchRoutes(db, embedder));
   app.use('/api/conversations', requireUser(db), askRoutes(db, embedder, llm, askLimit));

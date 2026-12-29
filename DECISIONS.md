@@ -48,6 +48,14 @@ A few things I only found by testing:
 
 It only knows English for now.
 
+## Our own PDF reader
+
+First, PDFs opened in the browser's built-in viewer. It is good, but a page can't put anything on top of it or even ask which page is open. Sticky notes need both. So the app now shows PDFs with PDF.js, the library that Firefox uses. It costs about 720 KB of code, which is only loaded when someone opens a PDF. It still fetches just the parts of the file that are on screen: page 1,500 of a 306 MB book needed 6 MB.
+
+A sticky note's place is saved as a share of the page, like "71% from the left", not in pixels. That way it stays at the same spot at every zoom level and on every screen.
+
+Typing in a note shows at once and is saved half a second later, one save at a time for each note. Otherwise a slow older save could arrive last and bring back old text.
+
 ## The lamp
 
 The theme switch is a lamp with a string, because the whole look is a study desk: a bright morning or midnight with warm light. The new theme spreads out from the lamp as a circle. The browser does that with view transitions, so it needs no animation library. Older browsers just switch at once, and so does everyone who has asked their device for less motion.

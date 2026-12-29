@@ -14,7 +14,7 @@ export interface Page {
 /** A problem that trying again won't fix. The message is shown to the user. */
 export class UnreadableError extends Error {}
 
-const MAX_PAGES = 5000;
+export const MAX_PAGES = 5000;
 const PIECE = 1024 * 1024;
 const LONG_SIDE = 2000; // pixels, about 170 per inch on an A4 page
 

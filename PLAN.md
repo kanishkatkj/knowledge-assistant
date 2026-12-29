@@ -21,6 +21,7 @@ Each of these has to show where it came from. If the app can't back something up
 - [x] Read scanned PDFs
 - [x] Categories, by hand or sorted by the app
 - [x] Home page, light and dark theme with a lamp to switch
+- [x] Sticky notes on the pages of a PDF
 - [ ] Quizzes and flashcards made from my own notes and PDFs
 - [ ] An insights page
 
