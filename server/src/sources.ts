@@ -1,4 +1,7 @@
 import { randomUUID } from 'node:crypto';
+import { open, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { pipeline } from 'node:stream/promises';
 import { Router, type Response } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
@@ -7,7 +10,7 @@ import { cleanText } from './extract.ts';
 import type { Indexer } from './indexer.ts';
 import type { Storage } from './storage.ts';
 
-export const MAX_PDF_MB = 25;
+export const MAX_PDF_MB = 500;
 
 const note = z.object({
   title: z.string().transform(cleanText).pipe(z.string().trim().min(1, 'Give the note a title.').max(200)),
@@ -18,9 +21,20 @@ const note = z.object({
 const COLUMNS = 'id, type, title, file_size, status, problem, added_at, last_opened_at';
 
 const upload = multer({
-  storage: multer.memoryStorage(),
+  storage: multer.diskStorage({ destination: tmpdir() }),
   limits: { fileSize: MAX_PDF_MB * 1024 * 1024, files: 1 },
 });
+
+/** Checks the content, because a file's name and declared type can be faked. */
+async function isPdf(path: string) {
+  const file = await open(path);
+  try {
+    const { buffer, bytesRead } = await file.read(Buffer.alloc(5), 0, 5, 0);
+    return buffer.toString('latin1', 0, bytesRead) === '%PDF-';
+  } finally {
+    await file.close();
+  }
+}
 
 /** Every query here filters by user_id. That is what keeps users' data apart. */
 export function sourceRoutes(db: Db, storage: Storage, indexer: Pick<Indexer, 'wake'>) {
@@ -54,18 +68,24 @@ export function sourceRoutes(db: Db, storage: Storage, indexer: Pick<Indexer, 'w
 
   router.post('/pdfs', upload.single('file'), async (req, res) => {
     const file = req.file;
-    // Check the content: a file's name and declared type can be faked.
-    if (!file || file.buffer.subarray(0, 5).toString('latin1') !== '%PDF-') {
-      res.status(400).json({ error: 'Choose a PDF file.' });
-      return;
+    try {
+      if (!file || !(await isPdf(file.path))) {
+        res.status(400).json({ error: 'Choose a PDF file.' });
+        return;
+      }
+      res.status(201).json({ source: await savePdf(res.locals.user.id, file) });
+    } finally {
+      if (file) await rm(file.path, { force: true });
     }
-    const userId = res.locals.user.id;
+  });
+
+  async function savePdf(userId: string, file: Express.Multer.File) {
     const key = `${userId}/${randomUUID()}.pdf`;
     // Multer reads names as latin1; convert so names like 日本語.pdf survive.
     const name = Buffer.from(file.originalname, 'latin1').toString('utf8');
     const title = cleanText(name).replace(/\.pdf$/i, '').trim().slice(0, 200) || 'Untitled PDF';
 
-    await storage.put(key, file.buffer);
+    await storage.put(key, file.path);
     try {
       const { rows } = await db.query(
         `INSERT INTO sources (user_id, type, title, file_key, file_size)
@@ -73,12 +93,12 @@ export function sourceRoutes(db: Db, storage: Storage, indexer: Pick<Indexer, 'w
         [userId, title, key, file.size],
       );
       indexer.wake();
-      res.status(201).json({ source: rows[0] });
+      return rows[0];
     } catch (err) {
       await storage.delete(key); // don't leave a file no one can reach
       throw err;
     }
-  });
+  }
 
   router.get('/:id', async (req, res) => {
     const { rows } = await db.query(
@@ -113,14 +133,27 @@ export function sourceRoutes(db: Db, storage: Storage, indexer: Pick<Indexer, 'w
   });
 
   router.get('/:id/file', async (req, res) => {
-    const { rows } = await db.query<{ file_key: string }>(
-      `SELECT file_key FROM sources WHERE id = $1 AND user_id = $2 AND type = 'pdf'`,
+    const { rows } = await db.query<{ file_key: string; file_size: number }>(
+      `SELECT file_key, file_size FROM sources WHERE id = $1 AND user_id = $2 AND type = 'pdf'`,
       [req.params.id, res.locals.user.id],
     );
     if (!rows[0]) return notFound(res);
-    const data = await storage.get(rows[0].file_key);
-    res.set({ 'Content-Type': 'application/pdf', 'Content-Disposition': 'inline', 'Cache-Control': 'private, no-store' });
-    res.send(data);
+    const { file_key, file_size } = rows[0];
+    // PDF viewers ask for parts, so page 400 of a big book opens without downloading the rest.
+    const ranges = req.range(file_size);
+    if (ranges === -1) {
+      res.status(416).set('Content-Range', `bytes */${file_size}`).end();
+      return;
+    }
+    const range = Array.isArray(ranges) && ranges.type === 'bytes' && ranges.length === 1 ? ranges[0] : undefined;
+    const data = await storage.read(file_key, range);
+    res.set({
+      'Content-Type': 'application/pdf', 'Content-Disposition': 'inline', 'Cache-Control': 'private, no-store',
+      'Accept-Ranges': 'bytes', 'Content-Length': String(range ? range.end - range.start + 1 : file_size),
+    });
+    if (range) res.status(206).set('Content-Range', `bytes ${range.start}-${range.end}/${file_size}`);
+    // Fails when the reader closes the page halfway, which is normal.
+    await pipeline(data, res).catch((err) => { if (!res.destroyed) throw err; });
   });
 
   router.delete('/:id', async (req, res) => {

@@ -28,7 +28,11 @@ The server looks at the first few bytes of a file, because names and file types 
 
 ## Uploads go through the server
 
-Sending files straight to cloud storage would scale better. Going through the server is simpler and lets it check the file first. The catch is that each upload sits in memory for a moment, which is why the limit is 25 MB.
+Sending files straight to cloud storage would scale better. Going through the server is simpler and lets it check the file first. At first each upload sat in memory, so the limit was 25 MB, which is too small for a textbook full of pictures.
+
+Now a file goes to disk as it arrives, and it's read back in 1 MB pieces. The pictures are skipped, since only the text matters for search. A 436 MB test book with 3,000 pages uploaded fine, and memory hardly moved while it did. The limit is 500 MB, mostly so nobody fills the disk by accident.
+
+Big books are still slow to prepare. The search model needs about a fifth of a second per passage, so a 500-page book takes roughly 4 minutes in the background.
 
 ## Two searches instead of one
 

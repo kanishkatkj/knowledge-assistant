@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { api, messageOf, type Source } from './api.ts';
+import { api, messageOf, uploadPdf, type Source } from './api.ts';
 import { SearchBox } from './SearchPage.tsx';
 
-const MAX_PDF_MB = 25;
+const MAX_PDF_MB = 500;
 const formatDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { dateStyle: 'medium' });
 const formatSize = (bytes: number) =>
   bytes < 1024 * 1024 ? `${Math.ceil(bytes / 1024)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
@@ -40,11 +40,10 @@ export function Library() {
         failed.push(`${file.name}: over ${MAX_PDF_MB} MB.`);
         continue;
       }
-      setUploading(file.name);
-      const form = new FormData();
-      form.append('file', file);
+      setUploading(`Uploading ${file.name}…`);
       try {
-        const { source } = await api<{ source: Source }>('POST', '/sources/pdfs', form);
+        const source = await uploadPdf(file, (percent) =>
+          setUploading(percent < 100 ? `Uploading ${file.name}… ${percent}%` : `Saving ${file.name}…`));
         setSources((list) => [source, ...(list ?? [])]);
       } catch (err) {
         failed.push(`${file.name}: ${messageOf(err)}`);
@@ -72,7 +71,7 @@ export function Library() {
           }}
         />
       </div>
-      {uploading && <p role="status">Uploading {uploading}…</p>}
+      {uploading && <p role="status">{uploading}</p>}
       {error && <p className="error" role="alert">{error}</p>}
       {!sources && !error && <p>Loading…</p>}
 
@@ -90,7 +89,7 @@ export function Library() {
               <span className={`kind ${s.type}`}>{s.type === 'pdf' ? 'PDF' : 'Note'}</span>
               <span className="title">{s.title}</span>
               <span className={s.status === 'failed' ? 'preview problem' : 'preview'}>
-                {s.status === 'failed' ? `Not searchable. ${s.problem}` : s.status === 'ready' ? s.preview : 'Getting ready for search…'}
+                {s.status === 'failed' ? `Not searchable. ${s.problem}` : s.status === 'ready' ? s.preview : 'Getting ready for search. A long book can take several minutes.'}
               </span>
               <span className="meta">
                 {formatDate(s.added_at)}

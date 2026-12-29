@@ -42,6 +42,9 @@ const server = createApp({ db, storage, embedder, indexer, llm, askLimit: Number
   console.log(`API ready on http://localhost:${port}`),
 );
 
+// Node gives up on a request after 5 minutes, which is too short for a big PDF on slow internet.
+server.requestTimeout = 60 * 60 * 1000;
+
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.once(signal, () => {
     server.closeIdleConnections();

@@ -103,6 +103,7 @@ const NEIGHBOURS = 3;
 // Passages read per source: the ones closest to something in another source. At about 10 seconds
 // each, this keeps a long book at around 5 minutes.
 const MAX_PASSAGES = 30;
+const MATCH_STEP = 20;
 
 export interface Comparer {
   wake(): void;
@@ -162,13 +163,22 @@ export function startComparer(db: Db, embedder: Embedder, llm: Llm): Comparer {
        ORDER BY s.added_at DESC LIMIT 1`,
     );
     if (!source) return false;
-    const { rows: nearest } = await db.query<{ id: string; other: string }>(
-      `SELECT c.id, near.id AS other FROM chunks c CROSS JOIN LATERAL (
-         SELECT o.id, o.embedding <=> c.embedding AS distance FROM chunks o
-         WHERE o.user_id = c.user_id AND o.source_id <> c.source_id ORDER BY distance, o.id LIMIT 1
-       ) near WHERE c.source_id = $1 ORDER BY near.distance, c.position LIMIT $2`,
-      [source.id, MAX_PASSAGES],
+    const { rows: chunks } = await db.query<{ id: string }>(
+      `SELECT id FROM chunks WHERE source_id = $1 AND claims_step = 'match' ORDER BY position`, [source.id],
     );
+    // In small steps, because one query for two long books would block everything else for minutes.
+    let nearest: { id: string; other: string; distance: number }[] = [];
+    for (let i = 0; i < chunks.length; i += MATCH_STEP) {
+      signal.throwIfAborted();
+      const { rows } = await db.query<(typeof nearest)[number]>(
+        `SELECT c.id, near.id AS other, near.distance FROM chunks c CROSS JOIN LATERAL (
+           SELECT o.id, o.embedding <=> c.embedding AS distance FROM chunks o
+           WHERE o.user_id = c.user_id AND o.source_id <> c.source_id ORDER BY distance, o.id LIMIT 1
+         ) near WHERE c.id = ANY($1) ORDER BY near.distance, c.position`,
+        [chunks.slice(i, i + MATCH_STEP).map((c) => c.id)],
+      );
+      nearest = [...nearest, ...rows].sort((x, y) => x.distance - y.distance).slice(0, MAX_PASSAGES);
+    }
     await db.transaction(async (tx) => {
       const picked = nearest.map((n) => n.id);
       await tx.query(

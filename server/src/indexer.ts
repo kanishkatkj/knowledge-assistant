@@ -12,11 +12,13 @@ interface Job {
   title: string;
   body: string | null;
   file_key: string | null;
+  file_size: number | null;
   attempts: number;
   revision: number;
 }
 
 const MAX_ATTEMPTS = 3;
+const STEP = 16; // passages between checks that the work is still wanted
 
 export interface Indexer {
   /** Call after queueing a source, so it is picked up at once. */
@@ -44,7 +46,7 @@ export async function startIndexer(db: Db, storage: Storage, embedder: Embedder,
       `UPDATE sources SET status = 'processing', attempts = attempts + 1
        WHERE id = (SELECT id FROM sources WHERE status = 'queued'
                    ORDER BY attempts, added_at LIMIT 1 FOR UPDATE SKIP LOCKED)
-       RETURNING id, user_id, type, title, body, file_key, attempts, revision`,
+       RETURNING id, user_id, type, title, body, file_key, file_size, attempts, revision`,
     );
     return rows[0];
   }
@@ -52,11 +54,19 @@ export async function startIndexer(db: Db, storage: Storage, embedder: Embedder,
   async function index(job: Job) {
     const pages =
       job.type === 'pdf'
-        ? await readPdf(await storage.get(job.file_key!))
+        ? await readPdf(storage, job.file_key!, job.file_size!)
         : [{ page: null, text: cleanText(job.body ?? '') }];
     const chunks = splitPages(pages);
     // The title gives a passage context: "it" on page 9 is about whatever the book is about.
-    const vectors = await embedder.passages(chunks.map((c) => `${job.title}\n${c.text}`));
+    const texts = chunks.map((c) => `${job.title}\n${c.text}`);
+    const vectors: number[][] = [];
+    // A long book takes minutes, so stop early if it was deleted or edited, or the server is closing.
+    // When closing, it stays 'processing', and the next start picks it up again.
+    for (let i = 0; i < texts.length; i += STEP) {
+      const { rows: wanted } = await db.query('SELECT 1 FROM sources WHERE id = $1 AND revision = $2', [job.id, job.revision]);
+      if (stopped || !wanted[0]) return;
+      vectors.push(...(await embedder.passages(texts.slice(i, i + STEP))));
+    }
 
     await db.transaction(async (tx) => {
       // If the source was edited or deleted meanwhile, drop this result.

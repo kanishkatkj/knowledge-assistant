@@ -80,8 +80,9 @@ Better, but it's a small test, and only 12 of those questions are from the third
 
 Comparing is slow, around 10 seconds per passage on my laptop. So for each source it only reads the 30 passages closest to something in your other sources, and it can miss things in a long book.
 
-
 Scanned PDFs don't work yet, because there's no text in them to read.
+
+PDFs can be up to 500 MB and 5,000 pages. A long book takes a while before you can search it, around 4 minutes for 500 pages on my laptop.
 
 ## Built with
 

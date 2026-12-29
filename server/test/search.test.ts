@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { readdir, rm } from 'node:fs/promises';
+import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { makePdf, pdfForm, startApp, wordEmbedder } from './helpers.ts';
 
@@ -6,10 +8,12 @@ let app: Awaited<ReturnType<typeof startApp>>;
 let brokenModel = false;
 let hold: Promise<void> | undefined;
 let started = () => {};
+let embedded = 0;
 const embedder = {
   ...wordEmbedder,
   async passages(texts: string[]) {
     started();
+    embedded += texts.length;
     if (brokenModel) throw new Error('model unavailable (expected in this test)');
     const result = await wordEmbedder.passages(texts);
     await hold;
@@ -72,6 +76,41 @@ test('an edit made during indexing wins over the old text', async () => {
   const { rows } = await app.db.query('SELECT text FROM chunks WHERE source_id = $1', [id]);
   assert.deepEqual(rows, [{ text: 'newword' }]);
   assert.equal((await statusOf(v, id)).status, 'ready');
+});
+
+test('stops reading a long book when it is deleted', async () => {
+  const v = await app.user('deleted@example.com');
+  let release = () => {};
+  hold = new Promise((r) => { release = r; });
+  const reached = new Promise<void>((r) => { started = r; });
+  const pages = Array.from({ length: 100 }, (_, i) => `Page ${i} is about lighthouses.`);
+  const id = (await v.call('POST', '/sources/pdfs', pdfForm('long.pdf', makePdf(pages)))).json.source.id;
+  await reached;
+  await v.call('DELETE', `/sources/${id}`);
+  const before = embedded;
+  release();
+  hold = undefined;
+  await app.indexer.idle();
+  assert.ok(embedded - before <= 16, `went on for ${embedded - before} passages`);
+});
+
+test('a stored file that cannot be read ends in a clear failure', async () => {
+  const v = await app.user('lost-file@example.com');
+  let release = () => {};
+  hold = new Promise((r) => { release = r; });
+  const reached = new Promise<void>((r) => { started = r; });
+  await v.call('POST', '/sources/notes', { title: 'First in line', body: 'keeps the indexer busy' });
+  await reached;
+  const id = (await v.call('POST', '/sources/pdfs', pdfForm('lost.pdf', makePdf(['Some text'])))).json.source.id;
+  const userId = (await app.db.query<{ user_id: string }>('SELECT user_id FROM sources WHERE id = $1', [id])).rows[0].user_id;
+  const [file] = await readdir(path.join(app.dir, userId));
+  await rm(path.join(app.dir, userId, file));
+  release();
+  hold = undefined;
+  await app.indexer.idle();
+  const source = await statusOf(v, id);
+  assert.equal(source.status, 'failed');
+  assert.match(source.problem, /went wrong/); // not "damaged", because trying again may help
 });
 
 test('explains why a scanned or damaged PDF is not searchable', async () => {

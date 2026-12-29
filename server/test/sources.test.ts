@@ -36,7 +36,14 @@ test('upload a PDF with a Japanese name, get it back, delete it', async () => {
   assert.equal(made.json.source.file_size, content.length);
   assert.equal(made.json.source.file_key, undefined);
 
-  const res = await fetch(new URL(`/api/sources/${made.json.source.id}/file`, app.base), { headers: { cookie: v.cookie() } });
+  const url = new URL(`/api/sources/${made.json.source.id}/file`, app.base);
+  const part = await fetch(url, { headers: { cookie: v.cookie(), range: 'bytes=0-4' } });
+  assert.equal(part.status, 206);
+  assert.equal(part.headers.get('content-range'), `bytes 0-4/${content.length}`);
+  assert.equal(await part.text(), '%PDF-');
+  assert.equal((await fetch(url, { headers: { cookie: v.cookie(), range: 'bytes=999-' } })).status, 416);
+
+  const res = await fetch(url, { headers: { cookie: v.cookie() } });
   assert.equal(res.headers.get('content-type'), 'application/pdf');
   assert.deepEqual(new Uint8Array(await res.arrayBuffer()), content);
 
@@ -49,9 +56,13 @@ test('refuses files that are not PDFs, and PDFs that are too big', async () => {
   const v = await app.user('bad@example.com');
   assert.equal((await v.call('POST', '/sources/pdfs', pdfForm('fake.pdf', '<script>'))).status, 400);
   assert.equal((await v.call('POST', '/sources/pdfs', new FormData())).status, 400);
-  const big = new Uint8Array(25 * 1024 * 1024 + 1);
-  big.set(Buffer.from('%PDF-'));
-  assert.equal((await v.call('POST', '/sources/pdfs', pdfForm('big.pdf', big))).status, 413);
+  // Repeating one piece keeps this from needing 500 MB of memory.
+  const mb = new Blob([new Uint8Array(1024 * 1024)]);
+  const form = new FormData();
+  form.append('file', new Blob(['%PDF-', ...Array.from({ length: 500 }, () => mb)]), 'big.pdf');
+  const refused = await v.call('POST', '/sources/pdfs', form);
+  assert.equal(refused.status, 413);
+  assert.equal(refused.json.error, 'That PDF is over 500 MB.');
 });
 
 test('one user cannot see, change or delete what another user saved', async () => {

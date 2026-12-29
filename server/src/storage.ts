@@ -1,22 +1,37 @@
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { createReadStream } from 'node:fs';
+import { copyFile, mkdir, open, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
+import type { Readable } from 'node:stream';
 import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 
-/** Where uploaded files live. Keys are always made by the server, never by the user. */
+/** Part of a file. Both ends are included, like in an HTTP Range header. */
+export interface Range {
+  start: number;
+  end: number;
+}
+
+/**
+ * Where uploaded files live. Keys are always made by the server, never by the user.
+ * Files move in pieces, so a big one never has to fit in memory.
+ */
 export interface Storage {
-  put(key: string, data: Buffer): Promise<void>;
-  get(key: string): Promise<Buffer>;
+  /** Saves a copy of the file at `from`. */
+  put(key: string, from: string): Promise<void>;
+  read(key: string, range?: Range): Promise<Readable>;
   delete(key: string): Promise<void>;
 }
 
 export function diskStorage(dir: string): Storage {
   const at = (key: string) => path.join(dir, key);
   return {
-    async put(key, data) {
+    async put(key, from) {
       await mkdir(path.dirname(at(key)), { recursive: true });
-      await writeFile(at(key), data);
+      await copyFile(from, at(key));
     },
-    get: (key) => readFile(at(key)),
+    async read(key, range) {
+      const file = await open(at(key)); // fails here, not halfway, if the file is missing
+      return file.createReadStream(range);
+    },
     delete: (key) => rm(at(key), { force: true }),
   };
 }
@@ -42,12 +57,16 @@ export function s3Storage(o: S3Options): Storage {
   });
   const Bucket = o.bucket;
   return {
-    async put(Key, Body) {
-      await client.send(new PutObjectCommand({ Bucket, Key, Body, ContentType: 'application/pdf' }));
+    async put(Key, from) {
+      const { size } = await stat(from);
+      await client.send(new PutObjectCommand({
+        Bucket, Key, Body: createReadStream(from), ContentLength: size, ContentType: 'application/pdf',
+      }));
     },
-    async get(Key) {
-      const { Body } = await client.send(new GetObjectCommand({ Bucket, Key }));
-      return Buffer.from(await Body!.transformToByteArray());
+    async read(Key, range) {
+      const Range = range && `bytes=${range.start}-${range.end}`;
+      const { Body } = await client.send(new GetObjectCommand({ Bucket, Key, Range }));
+      return Body as Readable;
     },
     async delete(Key) {
       await client.send(new DeleteObjectCommand({ Bucket, Key }));

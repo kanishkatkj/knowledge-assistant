@@ -94,6 +94,24 @@ export async function api<T = void>(method: string, path: string, body?: unknown
   return data as T;
 }
 
+/** Uploads a PDF. Uses XMLHttpRequest because fetch can't report how much has been sent. */
+export function uploadPdf(file: File, onProgress: (percent: number) => void): Promise<Source> {
+  return new Promise((resolve, reject) => {
+    const form = new FormData();
+    form.append('file', file);
+    const req = new XMLHttpRequest();
+    req.open('POST', '/api/sources/pdfs');
+    req.responseType = 'json';
+    req.upload.onprogress = (e) => { if (e.lengthComputable) onProgress(Math.floor((e.loaded / e.total) * 100)); };
+    req.onload = () => {
+      if (req.status === 201) resolve(req.response.source);
+      else reject(new ApiError(req.status, req.response?.error ?? 'Something went wrong. Try again.'));
+    };
+    req.onerror = () => reject(new ApiError(0, 'The upload was interrupted. Check your connection and try again.'));
+    req.send(form);
+  });
+}
+
 export const messageOf = (err: unknown) => (err instanceof Error ? err.message : 'Something went wrong. Try again.');
 
 /** Asks a question. `onProgress` gets each piece of the answer as it arrives. */
