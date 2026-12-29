@@ -10,6 +10,7 @@ import { compareRoutes } from './compare.ts';
 import type { Db } from './db.ts';
 import type { Embedder } from './embed.ts';
 import type { Indexer } from './indexer.ts';
+import { quizRoutes } from './quizzes.ts';
 import { searchRoutes } from './search.ts';
 import type { Llm } from './llm.ts';
 import { logError } from './log.ts';
@@ -81,6 +82,7 @@ export function createApp({ db, storage, embedder, indexer, llm, askLimit = 200,
   app.use('/api/conversations', requireUser(db), askRoutes(db, embedder, llm, askLimit));
   app.use('/api/categories', requireUser(db), categoryRoutes(db, llm));
   app.use('/api/comparisons', requireUser(db), compareRoutes(db, Boolean(llm)));
+  app.use('/api/quizzes', requireUser(db), quizRoutes(db, llm));
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'Not found.' });
   });

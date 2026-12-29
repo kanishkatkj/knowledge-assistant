@@ -22,10 +22,10 @@ Each of these has to show where it came from. If the app can't back something up
 - [x] Categories, by hand or sorted by the app
 - [x] Home page, light and dark theme with a lamp to switch
 - [x] Sticky notes on the pages of a PDF
-- [ ] Quizzes and flashcards made from my own notes and PDFs
+- [x] Quizzes and flashcards made from my own notes and PDFs
 - [ ] An insights page
 
-For quizzes, every question has to link to the page it came from, and get checked against that page before I see it. The app should keep my scores, bring back the questions I got wrong, and show which topics I'm weak on.
+For quizzes, every question links to the page it came from, and gets checked against that page before I see it. Weak topics should also show up on the insights page later.
 
 Handwritten notes come after that. Printed scans already work, but real handwriting needs its own test before I can say the same. Email is a maybe, because reading someone's inbox needs a lot more care.
 

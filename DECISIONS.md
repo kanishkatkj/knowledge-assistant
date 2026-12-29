@@ -106,6 +106,20 @@ For a question, the app searches first and gives the model the best passages wit
 
 That proves an answer points to a real page. It doesn't prove the page says the same thing. Checking that is part of the next step.
 
+## Quiz questions have to survive a check
+
+My first version just asked the AI for a question about a passage. About 4 of the first 14 were bad: two right answers, a question that made no sense, or a quote that proved nothing. Asking more nicely didn't fix that. Checking did. Now the AI answers its own question twice, the second time with only the one sentence to go on, and judges every choice by itself. About a third of the attempts get thrown away, but an attempt only takes a second or two.
+
+The app also picks the sentence, not the AI. When the AI could choose, it kept asking about the same thing.
+
+Topics are made once per file. When each question got its own topic, nearly every question ended up with a different one, and "weak topics" meant nothing.
+
+## When a question comes back
+
+A missed question comes back right away. A right answer moves it further into the future: 1 day, then 3, 7, 16 and 35. It only moves when it was due, because getting it right ten times in one evening isn't the same as still knowing it next week. It's a simple version of what Anki does.
+
+The right answer is only sent to the browser after you answer. Otherwise anyone could find it in the developer tools.
+
 ## Counting is the database's job
 
 I asked "how many documents does my library has as of now" and the answer was my own question with a page number behind it. Two things went wrong. The AI only sees a few passages, and no passage says how many files there are. And the check that every answer must point to a page was happy, because there was a page number.

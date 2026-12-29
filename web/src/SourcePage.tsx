@@ -67,6 +67,7 @@ function Pdf({ source }: { source: Source }) {
       <Link to="/library">Back to library</Link>
       <div className="heading">
         <h1>{source.title}</h1>
+        {source.status === 'ready' && <Link className="button" to={`/quiz?source=${source.id}`}>Quiz me</Link>}
         <a className="button" href={`/api/sources/${source.id}/file#page=${page}`} target="_blank" rel="noreferrer">Open in new tab</a>
       </div>
       <Suspense fallback={<p>Loading…</p>}>
@@ -117,6 +118,7 @@ function Note({ source }: { source?: Source }) {
       <div className="heading">
         <Link to="/library" onClick={(e) => { if (changed) { e.preventDefault(); setLeaving(true); } }}>Back to library</Link>
         <span className="muted" role="status">{changed ? 'Not saved' : source ? 'Saved' : ''}</span>
+        {source?.status === 'ready' && !changed && <Link className="button" to={`/quiz?source=${source.id}`}>Quiz me</Link>}
         <button className="primary" disabled={busy || !changed}>Save</button>
       </div>
       {leaving && changed && (

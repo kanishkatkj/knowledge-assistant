@@ -14,6 +14,8 @@ Earlier conversations are in a sidebar on the Ask page, where you can rename or 
 
 While reading a PDF, you can put sticky notes on its pages, in five colours. Drag them where you want. A list beside the PDF shows all of them, which is handy for revision.
 
+The Quiz page turns your files into multiple-choice questions or flashcards. Every answer shows the sentence it comes from, with a link to the page. Questions you miss come back, the ones you know come back later and later, and you can see which topics need work.
+
 There is a light and a dark theme. Pull the string of the lamp to switch.
 
 The full roadmap is in [PLAN.md](PLAN.md), and the reasons behind my choices are in [DECISIONS.md](DECISIONS.md).
@@ -109,6 +111,20 @@ I also asked 32 questions like "do my sources agree about X?" in two ways, with 
 
 Better, but it's a small test, and only 12 of those questions are from the third library. The model also words things differently each time, so scores move a little: on those 12, plain search got 9 and then 8, and comparing got 11 and then 12.
 
+## How good are the quiz questions?
+
+A small AI model likes to write questions with two right answers. So the app picks one sentence, the AI writes a question about it, and then the AI has to answer its own question without knowing which choice was meant to be right. It also looks at each choice separately. If anything doesn't add up, the question is thrown away.
+
+I ran it on 30 passages I hadn't used for writing the instructions (`npm run eval:quiz -- --check`) and read every question:
+
+| 30 passages | |
+|---|---|
+| Gave a question | 26 |
+| Marked answer matches the source | 26 of 26 |
+| Good question overall | 24 of 26 |
+
+One of the other two had a second choice you could argue for, and one showed a sentence that didn't fully prove the answer. It took about 2.5 seconds per question. These were clean texts, though. Pages full of formulas or exercises give fewer questions. If you find a bad one, there's a button to remove it. And a quiz only knows what your file says, so if your notes are wrong, the quiz is too.
+
 ## What doesn't work yet
 
 Comparing is slow, around 10 seconds per passage on my laptop. So for each source it only reads the 30 passages closest to something in your other sources, and it can miss things in a long book.
@@ -133,6 +149,8 @@ React and Vite on the front, Node and Express on the back, Postgres for data, Ty
 - `server/src/ask.ts`: conversations, and sending the answer as it's written
 - `server/src/compare.ts`: finding where sources agree and disagree
 - `server/src/categories.ts`, `organise.ts`: categories, and sorting files into them
+- `server/src/questions.ts`, `quizzes.ts`: writing and checking quiz questions, scores and reviews
+- `web/src/QuizzesPage.tsx`, `QuizPage.tsx`: making and taking a quiz
 - `server/src/library.ts`: questions about the library itself
 - `server/src/stickies.ts`: sticky notes on PDF pages
 - `web/src/PdfReader.tsx`, `StickyNote.tsx`, `stickies.ts`: the PDF reader and the notes on its pages

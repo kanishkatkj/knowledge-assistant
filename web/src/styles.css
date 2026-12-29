@@ -397,6 +397,11 @@ main:has(.reader) { max-width: 1500px; }
 @media (max-width: 560px) {
   .topbar { gap: 4px; padding: 0 12px; }
   .topbar nav a { padding: 8px; }
+  /* The pages get a row of their own. */
+  .topbar:has(nav) { flex-wrap: wrap; height: auto; padding-top: 8px; }
+  .topbar:has(nav) .brand { margin-right: auto; }
+  .topbar .brand:has(+ nav) span { display: inline; }
+  .topbar nav { order: 1; flex: 1 0 100%; justify-content: space-between; margin: 0 -8px; }
   .topbar > .quiet { padding: 0 6px; }
   .lamp:not(.big) { width: 46px; }
   main { padding: 24px 16px 64px; }
@@ -409,7 +414,77 @@ main:has(.reader) { max-width: 1500px; }
 /* The theme change is drawn by theme.ts as a growing circle, so the browser's own fade is off. */
 ::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
 
+/* Quizzes */
+.hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.switch { display: flex; margin: 0; padding: 3px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.switch label { position: relative; display: block; cursor: pointer; }
+.switch input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.switch label > span { display: block; padding: 6px 14px; border-radius: 9px; color: var(--muted); }
+.switch input:checked + span { background: var(--accent); color: var(--on-accent); }
+.switch input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 3px; }
+.maker { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; padding: 20px; border-radius: 14px; }
+.maker label { width: 110px; }
+.maker .about { flex: 1 1 260px; }
+.maker > button { min-height: 46px; }
+.making { display: flex; flex: 1 0 100%; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.making progress { flex: 1 0 100%; height: 8px; accent-color: var(--accent); }
+.making span { margin-right: auto; }
+.review { border-color: var(--accent); }
+.topics li { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 4px 14px; padding: 10px 0; }
+.topics em { margin-left: 10px; padding: 2px 8px; border-radius: 6px; background: var(--note-bg); color: var(--note-text); font-size: .8rem; font-style: normal; font-weight: 600; white-space: nowrap; }
+.bar { grid-column: 1 / -1; height: 8px; overflow: hidden; border-radius: 4px; background: var(--line); }
+.bar i { display: block; height: 100%; border-radius: 4px; background: var(--accent); }
+.quizzes li { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.quizzes a { font-weight: 600; }
+.quizzes li > .muted { grid-row: 2; }
+.quizzes li > button, .ask-delete { grid-area: 1 / 2 / 3; }
+.ask-delete { display: flex; gap: 8px; }
+
+.quiz { max-width: 720px; margin: 0 auto; --right: #1f7a5c; --right-bg: #d9f2e4; --wrong-bg: #fbe0dc; }
+[data-theme=dark] .quiz { --right: #7fdcb0; --right-bg: #17443a; --wrong-bg: #552b33; }
+.quiz h1 { font-size: 1.4rem; }
+.steps { display: flex; gap: 4px; margin-bottom: 20px; }
+.steps i { flex: 1; height: 6px; border-radius: 3px; background: var(--line); }
+.steps .now { background: var(--accent); }
+.steps .right { background: var(--right); }
+.steps .wrong { background: var(--danger); }
+.question { padding: 24px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); box-shadow: var(--shadow); }
+.question h2 { margin: 0 0 18px; font-size: 1.35rem; line-height: 1.3; text-wrap: balance; overflow-wrap: anywhere; }
+.options { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.options button { width: 100%; min-height: 52px; gap: 12px; padding: 10px 14px; font-weight: 500; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+.options b { display: grid; flex: none; place-items: center; width: 28px; height: 28px; border-radius: 8px; background: var(--bg); color: var(--muted); }
+.options button:disabled { opacity: 1; }
+.options .other { color: var(--muted); }
+.options .right { border-color: var(--right); background: var(--right-bg); }
+.options .right b { background: var(--right); color: var(--surface); }
+.options .wrong { border-color: var(--danger); background: var(--wrong-bg); }
+.options .wrong b { background: var(--danger); color: var(--surface); }
+.explain { margin-top: 18px; }
+.explain p { margin: 0 0 10px; }
+.proof { margin: 0; }
+.proof blockquote { margin: 0; padding: 12px 14px; border-radius: 10px; background: var(--bg); overflow-wrap: anywhere; }
+.proof figcaption { margin-top: 6px; font-size: .925rem; }
+.flashcard { display: grid; perspective: 1400px; }
+.flashcard .side { grid-area: 1 / 1; min-height: 300px; padding: 28px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); box-shadow: var(--shadow); backface-visibility: hidden; transition: transform .5s cubic-bezier(.3, .1, .2, 1); }
+.flashcard .front { display: flex; flex-direction: column; justify-content: center; gap: 18px; font-size: 1.35rem; line-height: 1.35; text-align: center; white-space: normal; opacity: 1; }
+.flashcard .front small { font-size: .925rem; }
+.flashcard .back { display: flex; flex-direction: column; justify-content: center; gap: 18px; }
+.flashcard .back p { margin: 0; font-size: 1.35rem; font-weight: 650; line-height: 1.35; text-align: center; }
+.flashcard.turned .front { transform: rotateY(180deg); }
+.judge { justify-content: center; margin-top: 18px; }
+.judge .quiet { flex-basis: 100%; justify-content: center; }
+.result { padding: 36px 20px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); box-shadow: var(--shadow); text-align: center; }
+.result p { margin: 0 0 12px; }
+.result p:first-child { font-size: 1.4rem; }
+.result strong { font: 750 3.4rem/1 'Bricolage Grotesque Variable', sans-serif; }
+.missed li { padding: 14px 0; border-bottom: 1px solid var(--line); }
+.missed h3 { margin: 0; font-size: 1.05rem; }
+.missed p { margin: 4px 0 10px; }
+
 @media (prefers-reduced-motion: no-preference) {
+  .flashcard .back { animation: turn .5s cubic-bezier(.3, .1, .2, 1); }
+  .question, .flashcard .front { animation: rise .3s; }
+  .bar i { transition: width .4s; }
   /* Not the answers: a finished one replaces the one being written, and must not blink. */
   .page > :not(.exchange) { animation: rise .45s backwards cubic-bezier(.2, .7, .3, 1); }
   .page > :nth-child(2) { animation-delay: .05s; }
@@ -443,6 +518,7 @@ main:has(.reader) { max-width: 1500px; }
     .versus blockquote + blockquote { animation-name: from-right; }
   }
 }
+@keyframes turn { from { transform: rotateY(-180deg); } }
 @keyframes stick { from { opacity: 0; transform: rotate(-6deg) scale(.7); } }
 @keyframes rise { from { opacity: 0; transform: translateY(16px); } }
 @keyframes from-left { from { opacity: 0; transform: translateX(-32px); } }

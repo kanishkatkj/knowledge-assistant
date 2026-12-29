@@ -178,3 +178,50 @@ async function stream<P extends { type: string }, D extends { type: 'done' }>(
     }
   }
 }
+
+export type QuizMode = 'choice' | 'cards';
+
+export interface QuizSummary {
+  id: string;
+  title: string;
+  mode: QuizMode;
+  created_at: string;
+  total: number;
+  answered: number;
+  correct: number;
+}
+
+export interface Topic {
+  topic: string;
+  total: number;
+  correct: number;
+}
+
+/** One question. Everything after `options` only comes once it is answered, or with a flashcard. */
+export interface QuizItem {
+  id: string;
+  question: string;
+  topic: string;
+  options: string[];
+  correct?: boolean | null;
+  picked?: number | null;
+  answer?: number;
+  quote?: string;
+  source_id?: string;
+  title?: string;
+  page?: number | null;
+}
+
+interface QuizWanted {
+  mode: QuizMode;
+  count: number;
+  source_ids?: string[];
+  first_page?: number;
+  last_page?: number;
+  review?: true;
+  topic?: string;
+}
+
+/** Makes a quiz and gives its id. New questions take a few seconds each. */
+export const makeQuiz = (wanted: QuizWanted, signal: AbortSignal, onProgress: (event: SortProgress) => void) =>
+  stream<SortProgress, { type: 'done'; quiz_id: string }>('/quizzes', wanted, signal, onProgress).then((r) => r.quiz_id);
