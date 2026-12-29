@@ -96,7 +96,7 @@ export async function api<T = void>(method: string, path: string, body?: unknown
   }
   if (res.status === 204) return undefined as T;
   const data = await res.json().catch(() => null);
-  if (!res.ok) throw new ApiError(res.status, data?.error ?? 'Something went wrong. Try again.');
+  if (!res.ok) throw new ApiError(res.status, data?.error ?? failed(res.status));
   return data as T;
 }
 
@@ -111,12 +111,16 @@ export function uploadPdf(file: File, onProgress: (percent: number) => void): Pr
     req.upload.onprogress = (e) => { if (e.lengthComputable) onProgress(Math.floor((e.loaded / e.total) * 100)); };
     req.onload = () => {
       if (req.status === 201) resolve(req.response.source);
-      else reject(new ApiError(req.status, req.response?.error ?? 'Something went wrong. Try again.'));
+      else reject(new ApiError(req.status, req.response?.error ?? failed(req.status)));
     };
     req.onerror = () => reject(new ApiError(0, 'The upload was interrupted. Check your connection and try again.'));
     req.send(form);
   });
 }
+
+/** For replies without a message of their own. 502 to 504 mean the server behind the address isn't answering. */
+const failed = (status: number) =>
+  status >= 502 && status <= 504 ? "The server can't be reached right now. Try again in a few seconds." : 'Something went wrong. Try again.';
 
 export const messageOf = (err: unknown) => (err instanceof Error ? err.message : 'Something went wrong. Try again.');
 
@@ -155,7 +159,7 @@ async function stream<P extends { type: string }, D extends { type: 'done' }>(
   }
   if (!res.ok || !res.body) {
     const data = await res.json().catch(() => null);
-    throw new ApiError(res.status, data?.error ?? 'Something went wrong. Try again.');
+    throw new ApiError(res.status, data?.error ?? failed(res.status));
   }
   // One JSON object per line. A piece from the network can end in the middle of a line.
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();

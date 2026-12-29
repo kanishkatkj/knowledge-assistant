@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node --watch src/index.ts",
+    "dev": "node dev.ts",
     "start": "node src/index.ts",
     "test": "node --test \"test/*.test.ts\"",
     "eval": "node eval/run.ts",
