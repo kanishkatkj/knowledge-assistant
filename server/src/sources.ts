@@ -18,7 +18,7 @@ const note = z.object({
 });
 
 // file_key stays on the server.
-const COLUMNS = 'id, type, title, file_size, status, problem, added_at, last_opened_at';
+const COLUMNS = 'id, type, title, file_size, status, problem, added_at, last_opened_at, category_id';
 
 const upload = multer({
   storage: multer.diskStorage({ destination: tmpdir() }),

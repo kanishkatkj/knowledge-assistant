@@ -12,8 +12,14 @@ export interface Source {
   problem: string | null;
   added_at: string;
   last_opened_at: string | null;
+  category_id: string | null;
   preview?: string | null;
   body?: string | null;
+}
+
+export interface Category {
+  id: string;
+  name: string;
 }
 
 export interface SearchResult {
@@ -115,19 +121,33 @@ export function uploadPdf(file: File, onProgress: (percent: number) => void): Pr
 export const messageOf = (err: unknown) => (err instanceof Error ? err.message : 'Something went wrong. Try again.');
 
 /** Asks a question. `onProgress` gets each piece of the answer as it arrives. */
-export async function ask(
+export const ask = (
   question: string,
   conversation_id: string | undefined,
   signal: AbortSignal,
   onProgress: (event: Progress) => void,
-): Promise<Done> {
-  const lost = new ApiError(0, 'The connection was lost before the answer was finished. Try again.');
+) => stream<Progress, Done>('/conversations', { question, conversation_id }, signal, onProgress);
+
+type SortProgress = { type: 'progress'; done: number; total: number };
+
+/** Lets the app put files into categories. */
+export const sortLibrary = (by: 'subject' | 'kind' | 'rest', signal: AbortSignal, onProgress: (event: SortProgress) => void) =>
+  stream<SortProgress, { type: 'done' }>('/categories/organise', { by }, signal, onProgress);
+
+/** For work that takes a while: the server replies with one event per line, and the last one is "done". */
+async function stream<P extends { type: string }, D extends { type: 'done' }>(
+  path: string,
+  body: unknown,
+  signal: AbortSignal,
+  onProgress: (event: P) => void,
+): Promise<D> {
+  const lost = new ApiError(0, 'The connection was lost before this was finished. Try again.');
   let res: Response;
   try {
-    res = await fetch('/api/conversations', {
+    res = await fetch(`/api${path}`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ question, conversation_id }),
+      body: JSON.stringify(body),
       signal,
     });
   } catch {
@@ -146,10 +166,10 @@ export async function ask(
     const lines = (rest + value).split('\n');
     rest = lines.pop()!;
     for (const line of lines) {
-      const event = JSON.parse(line) as Progress | Done | { type: 'error'; error: string };
-      if (event.type === 'done') return event;
-      if (event.type === 'error') throw new ApiError(500, event.error);
-      onProgress(event);
+      const event = JSON.parse(line) as P | D | { type: 'error'; error: string };
+      if (event.type === 'done') return event as D;
+      if (event.type === 'error') throw new ApiError(500, (event as { error: string }).error);
+      onProgress(event as P);
     }
   }
 }

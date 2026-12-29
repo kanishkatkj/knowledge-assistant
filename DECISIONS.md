@@ -48,6 +48,18 @@ A few things I only found by testing:
 
 It only knows English for now.
 
+## Sorting changes the library, but can be undone
+
+I could have shown a preview first. But a preview is hard to judge, and you'd want to rename and move things in it anyway. So the app sorts the real library and saves how it looked before. You can fix things, look around, even come back the next day, and then keep it or go back. Nothing changes until the sorting is completely done, so stopping halfway is safe.
+
+Each file has one category. Tags would allow more, but "where did I put that file" is easier to answer with one place.
+
+## Asking the AI for a name, not a number
+
+To pick a category, the AI first got a numbered list and replied with a number. It put a history book under "1. Physics" while "3. History" was right there. Now it replies with the name, and that mistake went away.
+
+Making up subjects had its own problem: file by file, it wanted "DBMS", "Database Systems" and "SQL" as three subjects. So it first notes the topic of every file, and then merges those into a limited number of names.
+
 ## Two searches instead of one
 
 Searching by meaning finds a page about load balancing when you ask how to spread traffic. But it's shaky with exact names, like a command option. Matching words is the opposite. So the app runs both and combines them.

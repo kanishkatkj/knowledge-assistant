@@ -19,6 +19,7 @@ Each of these has to show where it came from. If the app can't back something up
 - [x] Ask questions and get answers with page numbers
 - [x] Compare what different sources say
 - [x] Read scanned PDFs
+- [x] Categories, by hand or sorted by the app
 - [ ] Quizzes and flashcards made from my own notes and PDFs
 - [ ] An insights page
 

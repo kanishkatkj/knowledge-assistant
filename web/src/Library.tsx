@@ -2,23 +2,23 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, messageOf, uploadPdf, type Source } from './api.ts';
 import { SearchBox } from './SearchPage.tsx';
+import { Shelves, type Arrangement } from './Shelves.tsx';
 
 const MAX_PDF_MB = 500;
-const formatDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { dateStyle: 'medium' });
-const formatSize = (bytes: number) =>
-  bytes < 1024 * 1024 ? `${Math.ceil(bytes / 1024)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 
 export function Library() {
   const [sources, setSources] = useState<Source[]>();
+  const [arrangement, setArrangement] = useState<Arrangement>();
   const [uploading, setUploading] = useState('');
   const [error, setError] = useState('');
   const picker = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
-    api<{ sources: Source[] }>('GET', '/sources')
-      .then((r) => setSources(r.sources))
-      .catch((err) => setError(messageOf(err)));
-  }, []);
+  async function load() {
+    const [files, shelves] = await Promise.all([api<{ sources: Source[] }>('GET', '/sources'), api<Arrangement>('GET', '/categories')]);
+    setSources(files.sources);
+    setArrangement(shelves);
+  }
+  useEffect(() => { load().catch((err) => setError(messageOf(err))); }, []);
 
   // While something is being read, check on it every two seconds.
   const waiting = sources?.some((s) => s.status === 'queued' || s.status === 'processing');
@@ -82,23 +82,9 @@ export function Library() {
         <p className="empty">Your library is empty. Write a note, or upload a PDF of up to {MAX_PDF_MB} MB.</p>
       )}
 
-      <ul className="sources">
-        {sources?.map((s) => (
-          <li key={s.id}>
-            <Link to={`/sources/${s.id}`}>
-              <span className={`kind ${s.type}`}>{s.type === 'pdf' ? 'PDF' : 'Note'}</span>
-              <span className="title">{s.title}</span>
-              <span className={s.status === 'failed' ? 'preview problem' : 'preview'}>
-                {s.status === 'failed' ? `Not searchable. ${s.problem}` : s.status === 'ready' ? s.preview : 'Getting ready for search. Long or scanned books can take a while.'}
-              </span>
-              <span className="meta">
-                {formatDate(s.added_at)}
-                {s.file_size !== null && ` · ${formatSize(s.file_size)}`}
-              </span>
-            </Link>
-          </li>
-        ))}
-      </ul>
+      {sources && arrangement && (sources.length > 0 || arrangement.categories.length > 0) && (
+        <Shelves sources={sources} arrangement={arrangement} reload={load} />
+      )}
     </>
   );
 }

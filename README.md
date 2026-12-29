@@ -6,6 +6,8 @@ You write notes and upload PDFs, then search them in your own words or ask a que
 
 It also compares your sources in the background. If your book and your class notes disagree about something, the Compare page shows both sentences side by side, with links to where they came from. That's the part I most wanted to get right.
 
+You can group your files into categories, by hand or with one button. The app can sort everything by subject, or by type like question banks and short notes. If you don't like the result, you can go back to your old arrangement.
+
 The full roadmap is in [PLAN.md](PLAN.md), and the reasons behind my choices are in [DECISIONS.md](DECISIONS.md).
 
 ## Running it
@@ -67,6 +69,17 @@ Yes, if they're printed and in English. I turned 128 pages of Git's manual into 
 
 These scans are made by a script, so a crumpled photocopy will do worse. It takes around 1.6 seconds a page on my laptop, in the background.
 
+## How good is the sorting?
+
+I made four small student libraries and wrote down where each file belongs. Three were used to improve the instructions for the AI, and the fourth only for checking (`npm run eval:sorting -- --check`):
+
+| Fourth library | Right |
+|---|---|
+| By type | 13 of 14 |
+| By subject | 10 of 14 |
+
+By subject is harder, because the app also has to come up with the names. It once made "Cell Biology" and "Biology" next to each other. So expect to rename or move a few things. It takes about a quarter of a second per file.
+
 ## How good is the comparing?
 
 I wrote small made-up libraries with agreements and conflicts hidden in them. I used two to choose the settings. The third I only used for checking (`npm run eval:compare -- --check`):
@@ -111,6 +124,7 @@ React and Vite on the front, Node and Express on the back, Postgres for data, Ty
 - `server/src/answer.ts`: working out what a question needs, then writing the answer
 - `server/src/ask.ts`: conversations, and sending the answer as it's written
 - `server/src/compare.ts`: finding where sources agree and disagree
+- `server/src/categories.ts`, `organise.ts`: categories, and sorting files into them
 - `server/src/llm.ts`: the AI model, kept separate so it can be swapped
 - `server/eval`: the accuracy tests
 - `server/src/db.ts`: the database connection
