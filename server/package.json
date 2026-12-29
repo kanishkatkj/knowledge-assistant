@@ -8,7 +8,9 @@
     "test": "node --test \"test/*.test.ts\"",
     "eval": "node eval/run.ts",
     "eval:answers": "node eval/answers.ts",
-    "eval:pick": "node eval/pick.ts"
+    "eval:pick": "node eval/pick.ts",
+    "eval:compare": "node eval/compare.ts",
+    "eval:synthesis": "node eval/synthesis.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1197.0",

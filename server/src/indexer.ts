@@ -30,7 +30,7 @@ export interface Indexer {
  * Makes sources searchable in the background, one at a time. The queue is the `status`
  * column in the database, so waiting work survives a restart.
  */
-export async function startIndexer(db: Db, storage: Storage, embedder: Embedder, retryMs = 5000): Promise<Indexer> {
+export async function startIndexer(db: Db, storage: Storage, embedder: Embedder, retryMs = 5000, onReady = () => {}): Promise<Indexer> {
   // Left over from a crash or restart. This assumes only one copy of the server runs.
   await db.query(`UPDATE sources SET status = 'queued' WHERE status = 'processing'`);
 
@@ -81,6 +81,7 @@ export async function startIndexer(db: Db, storage: Storage, embedder: Embedder,
       for (let job = await claim(); job && !stopped; job = await claim()) {
         try {
           await index(job);
+          onReady();
         } catch (err) {
           const final = err instanceof UnreadableError || job.attempts >= MAX_ATTEMPTS;
           if (!(err instanceof UnreadableError)) logError(`Indexing failed (try ${job.attempts}):`, err);

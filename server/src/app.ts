@@ -5,6 +5,7 @@ import { MulterError } from 'multer';
 import { ZodError } from 'zod';
 import { askRoutes } from './ask.ts';
 import { authRoutes, requireUser } from './auth.ts';
+import { compareRoutes } from './compare.ts';
 import type { Db } from './db.ts';
 import type { Embedder } from './embed.ts';
 import type { Indexer } from './indexer.ts';
@@ -75,6 +76,7 @@ export function createApp({ db, storage, embedder, indexer, llm, askLimit = 200,
   app.use('/api/sources', requireUser(db), sourceRoutes(db, storage, indexer));
   app.use('/api/search', requireUser(db), searchRoutes(db, embedder));
   app.use('/api/conversations', requireUser(db), askRoutes(db, embedder, llm, askLimit));
+  app.use('/api/comparisons', requireUser(db), compareRoutes(db, Boolean(llm)));
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'Not found.' });
   });

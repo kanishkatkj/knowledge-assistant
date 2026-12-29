@@ -6,13 +6,15 @@ export interface Prompt {
   user: string;
   maxTokens: number;
   signal?: AbortSignal;
+  /** Always pick the likeliest word, for judging and sorting instead of writing. */
+  exact?: boolean;
 }
 
 /** An AI model that writes text. The rest of the app doesn't know which one it is. */
 export interface Llm {
   /** Writes an answer, passing on each piece as it is written. */
   write(prompt: Prompt, onText?: (text: string) => void): Promise<string>;
-  /** Fills in a form: the reply always has the shape of `schema`. */
+  /** Fills in a form: the reply always has the shape of `schema`. Several times slower per word than `write`. */
   fill<T>(prompt: Prompt, schema: object): Promise<T>;
   /** Gets ready before the first question. Returns true once there is nothing to wait for. */
   warmUp?(): boolean;
@@ -62,7 +64,7 @@ export function localLlm(file: string): Llm | undefined {
         const chat = (await ready()).newChat(prompt.system);
         try {
           return await chat.prompt(prompt.user, {
-            maxTokens: prompt.maxTokens, signal: prompt.signal, temperature: 0.2, onTextChunk: onText,
+            maxTokens: prompt.maxTokens, signal: prompt.signal, temperature: prompt.exact ? 0 : 0.2, onTextChunk: onText,
           });
         } finally {
           chat.dispose();

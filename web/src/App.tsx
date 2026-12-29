@@ -3,6 +3,7 @@ import { Link, NavLink, Route, Routes, useNavigate } from 'react-router-dom';
 import { api, ApiError, messageOf, type User } from './api.ts';
 import { AskPage } from './AskPage.tsx';
 import { AuthPage } from './AuthPage.tsx';
+import { ComparePage } from './ComparePage.tsx';
 import { Library } from './Library.tsx';
 import { SearchPage } from './SearchPage.tsx';
 import { SourcePage } from './SourcePage.tsx';
@@ -46,6 +47,7 @@ export function App() {
         <nav>
           <NavLink to="/" end>Library</NavLink>
           <NavLink to="/ask">Ask</NavLink>
+          <NavLink to="/compare">Compare</NavLink>
         </nav>
         <span className="email">{user.email}</span>
         <button className="quiet" onClick={logOut}>Log out</button>
@@ -55,6 +57,7 @@ export function App() {
         <Routes>
           <Route path="/" element={<Library />} />
           <Route path="/ask/:id?" element={<AskPage />} />
+          <Route path="/compare" element={<ComparePage />} />
           <Route path="/search" element={<SearchPage />} />
           <Route path="/notes/new" element={<SourcePage key="new" />} />
           <Route path="/sources/:id" element={<SourcePage key="existing" />} />

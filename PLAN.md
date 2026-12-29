@@ -17,7 +17,7 @@ Each of these has to show where it came from. If the app can't back something up
 - [ ] Put it online
 - [x] Search by meaning as well as by exact words
 - [x] Ask questions and get answers with page numbers
-- [ ] Compare what different sources say
+- [x] Compare what different sources say
 - [ ] Quizzes and flashcards made from my own notes and PDFs
 - [ ] An insights page
 
@@ -27,4 +27,4 @@ Handwritten notes come after that. Email is a maybe, because reading someone's i
 
 ## How I'll know it works
 
-For search, I have a set of questions where I already know the right page, and I count how often the app finds it. For answers, I check whether they point to the right page and whether the app admits it when the answer isn't there. The current scores are in the README. For comparing sources, I'll put it up against a simpler version and judge the answers without knowing which is which. If the simple one wins, I'll say so here.
+For search, I have a set of questions where I already know the right page, and I count how often the app finds it. For answers, I check whether they point to the right page and whether the app admits it when the answer isn't there. The current scores are in the README. For comparing sources, I put it up against a plain search. I planned to judge the answers myself without knowing which was which, but ended up letting a script check them, so anyone can repeat it. Comparing won by a small margin, and the numbers are in the README.

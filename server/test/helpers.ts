@@ -3,6 +3,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createApp } from '../src/app.ts';
+import { startComparer } from '../src/compare.ts';
 import { migrate, openDb } from '../src/db.ts';
 import type { Embedder } from '../src/embed.ts';
 import { startIndexer } from '../src/indexer.ts';
@@ -26,13 +27,14 @@ function numbersFor(text: string) {
 }
 
 /** Starts the real app on a free port with an empty in-memory database. */
-export async function startApp(options: { authLimit?: number; production?: boolean; webDir?: string; embedder?: Embedder; llm?: Llm; askLimit?: number } = {}) {
+export async function startApp(options: { authLimit?: number; production?: boolean; webDir?: string; embedder?: Embedder; llm?: Llm; askLimit?: number; compare?: boolean } = {}) {
   const dir = await mkdtemp(path.join(tmpdir(), 'ka-test-'));
   const db = await openDb();
   await migrate(db);
   const storage = diskStorage(dir);
   const embedder = options.embedder ?? wordEmbedder;
-  const indexer = await startIndexer(db, storage, embedder, 1);
+  const comparer = options.compare && options.llm ? startComparer(db, embedder, options.llm) : undefined;
+  const indexer = await startIndexer(db, storage, embedder, 1, comparer?.wake);
   const app = createApp({ db, storage, indexer, authLimit: 1000, ...options, embedder });
   const server = app.listen(0);
   await new Promise((r) => server.once('listening', r));
@@ -68,10 +70,11 @@ export async function startApp(options: { authLimit?: number; production?: boole
     server.closeAllConnections();
     await new Promise((r) => server.close(r));
     await indexer.stop();
+    await comparer?.stop();
     await db.close();
     await rm(dir, { recursive: true, force: true });
   }
-  return { base, indexer, db, dir, visitor, user, stop };
+  return { base, indexer, comparer, db, dir, visitor, user, stop };
 }
 
 export function pdfForm(name = 'notes.pdf', content: string | Uint8Array<ArrayBuffer> = '%PDF-1.4\ntest') {

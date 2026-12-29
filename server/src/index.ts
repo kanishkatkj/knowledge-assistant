@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { createApp } from './app.ts';
+import { startComparer } from './compare.ts';
 import { migrate, openDb } from './db.ts';
 import { localEmbedder } from './embed.ts';
 import { startIndexer } from './indexer.ts';
@@ -33,7 +34,8 @@ await migrate(db);
 const embedder = localEmbedder(env.MODEL_DIR ?? `${root}data/models`);
 const llm = localLlm(env.LLM_FILE ?? `${root}data/models/Qwen3-4B-Q4_K_M.gguf`);
 if (!llm) console.log('No AI model found, so asking questions is off. See the README.');
-const indexer = await startIndexer(db, storage, embedder);
+const comparer = llm && startComparer(db, embedder, llm);
+const indexer = await startIndexer(db, storage, embedder, undefined, comparer?.wake);
 // Hosts set PORT. Locally it may belong to the web server, so the API ignores it there.
 const port = Number(production ? required('PORT') : (env.API_PORT ?? 3001));
 const server = createApp({ db, storage, embedder, indexer, llm, askLimit: Number(env.ASK_DAILY_LIMIT ?? 200), production, webDir: `${root}web/dist` }).listen(port, () =>
@@ -45,6 +47,7 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
     server.closeIdleConnections();
     server.close(async () => {
       await indexer.stop();
+      await comparer?.stop();
       await db.close();
       process.exit(0);
     });

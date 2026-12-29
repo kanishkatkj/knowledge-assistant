@@ -41,6 +41,21 @@ export interface Exchange {
   citations: Citation[];
 }
 
+export interface Side {
+  source_id: string;
+  title: string;
+  type: 'note' | 'pdf';
+  page: number | null;
+  quote: string;
+}
+
+export interface Comparison {
+  id: string;
+  relation: 'agree' | 'conflict';
+  a: Side;
+  b: Side;
+}
+
 export interface Conversation {
   id: string;
   title: string;

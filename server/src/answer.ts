@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { estimateTokens } from './chunk.ts';
 import type { Db } from './db.ts';
-import type { Embedder } from './embed.ts';
+import { toVector, type Embedder } from './embed.ts';
 import type { Llm } from './llm.ts';
 import { searchAll, type Result } from './search.ts';
 
@@ -57,7 +57,7 @@ interface Context {
 }
 
 /** Answers a question using only the user's own sources. */
-export async function answerQuestion(ctx: Context, question: string, history: Exchange[]): Promise<Exchange> {
+export async function answerQuestion(ctx: Context, question: string, history: Exchange[], options = { compare: true }): Promise<Exchange> {
   const { rows: listed } = await ctx.db.query<Listed>(
     `SELECT id, title, type, revision, to_char(added_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS added FROM sources
      WHERE user_id = $1 AND status = 'ready' ORDER BY added_at DESC`,
@@ -68,8 +68,18 @@ export async function answerQuestion(ctx: Context, question: string, history: Ex
   ctx.report({ type: 'status', text: 'Working out what to look for…' });
   const plan = await makePlan(ctx, question, history, listed);
 
-  let passages: Passage[];
-  if (plan.kind === 'summary' && plan.sources.length === 1) {
+  let passages: Passage[] = [];
+  const comparing = plan.kind === 'find' && COMPARE.test(question);
+  let notes = comparing ? COMPARE_HINT : '';
+  if (comparing && options.compare) {
+    ctx.report({ type: 'status', text: 'Comparing your sources…' });
+    const sides = await sidesOf(ctx, question, plan.sources);
+    passages = sides.passages;
+    notes += sides.checked;
+  }
+  if (passages.length > 0) {
+    // Already have what each source says.
+  } else if (plan.kind === 'summary' && plan.sources.length === 1) {
     passages = await summarize(ctx, plan.sources[0]);
   } else {
     ctx.report({ type: 'status', text: 'Searching your sources…' });
@@ -83,7 +93,46 @@ export async function answerQuestion(ctx: Context, question: string, history: Ex
 
   const ready = ctx.llm.warmUp?.() ?? true;
   ctx.report({ type: 'status', text: ready ? 'Writing the answer…' : 'Starting the AI model. The first time takes about half a minute…' });
-  return write(ctx, question, history, passages, plan.kind === 'summary');
+  return write(ctx, question, history, passages, plan.kind === 'summary', notes);
+}
+
+// ---- Step 2, for "do my sources agree on ...?" ----
+
+const COMPARE = /\b(differ\w*|(dis)?agree\w*|conflict\w*|contradict\w*|compar\w*|versus|vs)\b|違い|比較|矛盾/i;
+const COMPARE_HINT = 'Name each source and what it says about the topic, then say clearly whether they agree or disagree. Leave out passages about other topics.\n';
+
+/**
+ * The checked agreement or conflict that fits the question best. Only that pair goes to the model:
+ * given more claims, it rambled about unrelated ones and got the verdict wrong.
+ * Empty when nothing fits, and then a plain search answers the question.
+ */
+async function sidesOf(ctx: Context, question: string, sources: Listed[]) {
+  const vector = toVector(await ctx.embedder.query(question));
+  const { rows: claims } = await ctx.db.query<Passage & { id: string }>(
+    `SELECT c.id, c.source_id, s.title, s.type, k.page, concat_ws(' ', c.context, c.quote) AS text
+     FROM claims c JOIN sources s ON s.id = c.source_id JOIN chunks k ON k.id = c.chunk_id
+     WHERE c.user_id = $1 AND ($3::uuid[] IS NULL OR c.source_id = ANY($3))
+     ORDER BY c.embedding <=> $2::vector, c.id LIMIT 12`,
+    [ctx.userId, vector, sources.length > 1 ? sources.map((s) => s.id) : null],
+  );
+  const place = new Map(claims.map((c, i) => [c.id, i]));
+  const { rows: pairs } = await ctx.db.query<{ claim_a: string; claim_b: string; relation: 'agree' | 'conflict' }>(
+    `SELECT claim_a, claim_b, relation FROM comparisons
+     WHERE user_id = $1 AND NOT hidden AND claim_a = ANY($2) AND claim_b = ANY($2)`,
+    [ctx.userId, claims.map((c) => c.id)],
+  );
+  const places = (p: (typeof pairs)[number]) => [place.get(p.claim_a)!, place.get(p.claim_b)!].sort((x, y) => x - y);
+  pairs.sort((x, y) => places(x)[0] - places(y)[0] || places(x)[1] - places(y)[1]);
+  const best = pairs[0];
+  // One half must be the closest or second closest claim, or the pair is about something else.
+  if (!best || places(best)[0] > 1) return { passages: [], checked: '' };
+  return {
+    passages: [best.claim_a, best.claim_b].map((id) => {
+      const { source_id, title, type, page, text } = claims[place.get(id)!];
+      return { source_id, title, type, page, text };
+    }),
+    checked: `Already checked: [1] and [2] ${best.relation === 'conflict' ? 'disagree' : 'agree'}.\n`,
+  };
 }
 
 // ---- Step 1: decide what to look up ----
@@ -94,7 +143,7 @@ const planShape = z.object({
   searches: z.array(z.string()),
 });
 
-const searches = { type: 'array', items: { type: 'string', maxLength: 100 }, minItems: 1, maxItems: 3 };
+const searches = { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 3 };
 const searchSchema = { type: 'object', properties: { searches } };
 const sourceSchema = {
   type: 'object',
@@ -305,7 +354,7 @@ Rules:
 const attribute = (text: string) => text.replace(/["<>\n]/g, ' ');
 
 async function write(
-  ctx: Context, question: string, history: Exchange[], passages: Passage[], isSummary: boolean,
+  ctx: Context, question: string, history: Exchange[], passages: Passage[], isSummary: boolean, notes = '',
 ): Promise<Exchange> {
   const citations = passages.map(({ text: _text, ...p }, i) => ({ number: i + 1, ...p }));
   ctx.report({ type: 'citations', citations });
@@ -315,7 +364,7 @@ async function write(
   });
   const user = `${listed.join('\n')}
 ${historyText(history)}
-${isSummary ? 'The passages cover the whole source, in order. Write the main points as a list of 3 to 7 lines.\n' : ''}Question: ${question}
+${isSummary ? 'The passages cover the whole source, in order. Write the main points as a list of 3 to 7 lines.\n' : ''}${notes}Question: ${question}
 
 End each point with the number of its passage, like [1].`;
 

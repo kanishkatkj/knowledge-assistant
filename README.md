@@ -4,7 +4,7 @@ My notes and PDFs are all over the place, and finding that one thing I read last
 
 You write notes and upload PDFs, then search them in your own words or ask a question. Answers come only from what you saved, and every one links to the page it used. If the answer isn't in there, it says so. You can also ask for the key takeaways from "the book I added last week".
 
-Next I want it to compare sources, like noticing when a book and my class notes disagree. That's the part I most want to get right.
+It also compares your sources in the background. If your book and your class notes disagree about something, the Compare page shows both sentences side by side, with links to where they came from. That's the part I most wanted to get right.
 
 The full roadmap is in [PLAN.md](PLAN.md), and the reasons behind my choices are in [DECISIONS.md](DECISIONS.md).
 
@@ -55,7 +55,31 @@ So it knows when to say "I don't know", but it's right about the page only half 
 
 An answer takes about 2 seconds on an RTX 4060 laptop, after half a minute to load the model.
 
+## How good is the comparing?
+
+I wrote small made-up libraries with agreements and conflicts hidden in them. I used two to choose the settings. The third I only used for checking (`npm run eval:compare -- --check`):
+
+| Hidden in the third library | Found |
+|---|---|
+| Conflicts | 6 of 6 |
+| Agreements | 5 of 6 |
+| Wrong ones shown | 0 |
+
+It isn't always that clean. On one of the other two it also showed 5 that I hadn't planned, and some of those were just wrong. That's why there's a remove button.
+
+I also asked 32 questions like "do my sources agree about X?" in two ways, with the same model. A complete answer has both facts, links to both sources and gets the verdict right.
+
+| | Complete answers |
+|---|---|
+| Plain search | 25 of 32 |
+| Using the comparisons | **29 of 32** |
+
+Better, but it's a small test, and only 12 of those questions are from the third library. The model also words things differently each time, so scores move a little: on those 12, plain search got 9 and then 8, and comparing got 11 and then 12.
+
 ## What doesn't work yet
+
+Comparing is slow, around 10 seconds per passage on my laptop. So for each source it only reads the 30 passages closest to something in your other sources, and it can miss things in a long book.
+
 
 Scanned PDFs don't work yet, because there's no text in them to read.
 
@@ -72,6 +96,7 @@ React and Vite on the front, Node and Express on the back, Postgres for data, Ty
 - `server/src/search.ts`: the search itself
 - `server/src/answer.ts`: working out what a question needs, then writing the answer
 - `server/src/ask.ts`: conversations, and sending the answer as it's written
+- `server/src/compare.ts`: finding where sources agree and disagree
 - `server/src/llm.ts`: the AI model, kept separate so it can be swapped
 - `server/eval`: the accuracy tests
 - `server/src/db.ts`: the database connection

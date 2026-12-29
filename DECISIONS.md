@@ -72,6 +72,22 @@ Search finds a few passages, which is no use for "what's this book about?". So a
 
 "The book I added last week" needs the right book. The model gets a list of titles with "last week" or "yesterday" already worked out, since small models are bad at counting days. It also picked sources when nobody mentioned one, which hid the right page. Now the code ignores a pick unless the question has a time in it or a word from the title. "Yesterday" follows UTC for now, so it can be off late at night.
 
+## Comparing exact sentences, not summaries
+
+My first version had the AI pull out the main claims in its own words. It looked neat, but it missed most conflicts in one test. The reason surprised me: when my notes said something wrong, the AI quietly fixed it while rewording, so there was nothing left to disagree with. Now it compares the exact sentences. Nothing can be made up, and the quotes on the page are always real.
+
+## Four votes for every result
+
+A small model is bad at deciding whether two sentences conflict. Sometimes it even changes its mind when I swap their order. So it's asked four times: twice quickly, twice more carefully, with the order swapped. Three have to match. Most pairs are clearly unrelated and stop after the two quick ones.
+
+## Only the related parts get compared
+
+Comparing every sentence with every other one would take hours for a book. First, search finds the 30 passages in a new source that are closest to something you already have. Then each sentence is only compared with its three nearest neighbours. This misses some things, but adding a tenth book costs about the same as adding the second.
+
+## Plain lines instead of JSON
+
+Forcing the model to answer in strict JSON took about four times as long per word. For the small background questions it replies in plain text, and the code treats anything unexpected as "unrelated".
+
 ## The answer appears while it's being written
 
 The server sends one small piece of JSON per line. It's simpler than keeping a two-way connection open. If you press Stop or close the page, the model stops too, and nothing half-finished is saved.
