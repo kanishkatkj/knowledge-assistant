@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, before, beforeEach, test } from 'node:test';
 import { checkAnswer, howLongAgo, mentionsSource, type Citation } from '../src/answer.ts';
+import { aboutLibrary } from '../src/library.ts';
 import type { Llm, Prompt } from '../src/llm.ts';
 import { makePdf, pdfForm, startApp } from './helpers.ts';
 
@@ -75,6 +76,41 @@ test('says so when the answer is not there, without showing the code word', asyn
   assert.equal(last.exchange.found, false);
   assert.ok(!JSON.stringify(events).includes('NOT_FOUND'));
   assert.deepEqual(last.exchange.citations, []);
+});
+
+test('counts the library from the database, without the AI', async () => {
+  const { v } = await withBook('count@example.com');
+  await v.call('POST', '/sources/notes', { title: 'My thoughts', body: 'Something.' });
+  await app.indexer.idle();
+  prompts = [];
+  const all = (await ask(v, 'how many documents does my library has as of now')).last.exchange;
+  assert.equal(all.answer, 'You have 2 documents in your library: 1 PDF and 1 note.');
+  assert.deepEqual(all.citations.map((c: Citation) => c.title), ['My thoughts', 'Systems']);
+  const pdfs = (await ask(v, 'How many PDFs do I have?')).last.exchange;
+  assert.equal(pdfs.answer, 'You have 1 PDF in your library.');
+  assert.equal(prompts.length, 0);
+  const empty = await app.user('count-empty@example.com'); // and nobody else's files are counted
+  assert.match((await ask(empty, "What's in my library?")).last.exchange.answer, /library is empty/);
+});
+
+test('tells questions about the library from questions about its contents', () => {
+  for (const q of ['How many notes have I saved so far?', 'List all my PDFs', 'What files do I have?', 'What does my library contain?', 'Which books have I uploaded?', 'total number of documents']) {
+    assert.ok(aboutLibrary(q), q);
+  }
+  for (const q of [
+    'How many documents does a court need?', 'How many replicas are there?', 'What do my notes say about caching?', 'What is in my notes?',
+    'How many chapters does the book have?', 'Which of my books talks about caching?', 'What do my notes have in common?', 'List the key points of my notes', 'What is a library?', 'Do I have notes on probability?', 'What do my notes contain?',
+  ]) {
+    assert.equal(aboutLibrary(q), undefined, q);
+  }
+});
+
+test('an answer that only repeats the question is not shown', async () => {
+  const { v } = await withBook('echo@example.com');
+  reply = () => 'What is a quorum [1].';
+  const { events, last } = await ask(v, 'What is a quorum?');
+  assert.equal(last.exchange.found, false);
+  assert.ok(!events.some((e) => e.type === 'text'));
 });
 
 test('a follow-up knows what was said before', async () => {

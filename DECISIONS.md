@@ -106,6 +106,14 @@ For a question, the app searches first and gives the model the best passages wit
 
 That proves an answer points to a real page. It doesn't prove the page says the same thing. Checking that is part of the next step.
 
+## Counting is the database's job
+
+I asked "how many documents does my library has as of now" and the answer was my own question with a page number behind it. Two things went wrong. The AI only sees a few passages, and no passage says how many files there are. And the check that every answer must point to a page was happy, because there was a page number.
+
+So questions about the library itself never reach the AI now. The database counts, which is always right and takes no time. To recognise such a question, every word in it has to be on a short list of known words. "How many documents do I have?" passes, but "how many documents does a court need?" doesn't, because of "court" and "need". Missing one of these questions is better than wrongly catching a real one.
+
+An answer that only repeats the question is now thrown away too.
+
 ## A model on my own computer
 
 Qwen3 4B is free and private, and it fits on a laptop graphics card. Bigger models write better answers. The rest of the app only knows "write text" and "fill in this form", so switching to a hosted model means changing one file.

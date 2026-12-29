@@ -8,6 +8,8 @@ It also compares your sources in the background. If your book and your class not
 
 You can group your files into categories, by hand or with one button. The app can sort everything by subject, or by type like question banks and short notes. If you don't like the result, you can go back to your old arrangement.
 
+You can also ask about the library itself, like "how many PDFs do I have?" or "list my notes".
+
 Earlier conversations are in a sidebar on the Ask page, where you can rename or delete them.
 
 While reading a PDF, you can put sticky notes on its pages, in five colours. Drag them where you want. A list beside the PDF shows all of them, which is handy for revision.
@@ -131,6 +133,7 @@ React and Vite on the front, Node and Express on the back, Postgres for data, Ty
 - `server/src/ask.ts`: conversations, and sending the answer as it's written
 - `server/src/compare.ts`: finding where sources agree and disagree
 - `server/src/categories.ts`, `organise.ts`: categories, and sorting files into them
+- `server/src/library.ts`: questions about the library itself
 - `server/src/stickies.ts`: sticky notes on PDF pages
 - `web/src/PdfReader.tsx`, `StickyNote.tsx`, `stickies.ts`: the PDF reader and the notes on its pages
 - `server/src/llm.ts`: the AI model, kept separate so it can be swapped
