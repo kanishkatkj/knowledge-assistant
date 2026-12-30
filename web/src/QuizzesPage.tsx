@@ -26,11 +26,21 @@ export function QuizzesPage() {
   useEffect(() => {
     Promise.all([
       api<Overview>('GET', '/quizzes').then(setOverview),
-      api<{ sources: Source[] }>('GET', '/sources').then((r) => setSources(r.sources.filter((s) => s.status === 'ready'))),
+      api<{ sources: Source[] }>('GET', '/sources').then((r) => setSources(r.sources)),
       api<{ categories: Category[] }>('GET', '/categories').then((r) => setCategories(r.categories)),
     ]).catch((err) => setError(messageOf(err)));
     return () => stop.current?.abort();
   }, []);
+
+  // Files that are still being read appear in the list by themselves.
+  const reading = sources.some((s) => s.status === 'queued' || s.status === 'processing');
+  useEffect(() => {
+    if (!reading) return;
+    const timer = setInterval(() => {
+      api<{ sources: Source[] }>('GET', '/sources').then((r) => setSources(r.sources)).catch(() => {}); // the next check may work
+    }, 3000);
+    return () => clearInterval(timer);
+  }, [reading]);
 
   async function make(wanted: Omit<Parameters<typeof makeQuiz>[0], 'mode'>) {
     const controller = new AbortController();
@@ -131,7 +141,7 @@ function Row({ quiz: q, onRemove }: { quiz: QuizSummary; onRemove: () => void })
 const SIZES = [5, 10, 15, 20, 30, 50];
 const MAX_SIZE = 50;
 
-function Maker({ sources, categories, making, timed, onMake, onStop }: {
+function Maker({ sources: all, categories, making, timed, onMake, onStop }: {
   /** Flashcards have no time limit. */
   timed: boolean;
   sources: Source[];
@@ -147,9 +157,12 @@ function Maker({ sources, categories, making, timed, onMake, onStop }: {
   const [minutes, setMinutes] = useState('');
   const [first, setFirst] = useState('');
   const [last, setLast] = useState('');
+  const sources = all.filter((s) => s.status === 'ready');
   const file = sources.find((s) => s.id === about);
   const filled = categories.filter((c) => sources.some((s) => s.category_id === c.id));
-  if (sources.length === 0) return <p className="empty">Add a note or a PDF first. <Link to="/library">Go to your library</Link></p>;
+  const missing = <NotReady sources={all.filter((s) => s.status !== 'ready')} />;
+  if (all.length === 0) return <p className="empty">Add a note, PDF, Word file or picture first. <Link to="/library">Go to your library</Link></p>;
+  if (sources.length === 0) return missing;
 
   function submit(event: SubmitEvent) {
     event.preventDefault();
@@ -159,6 +172,7 @@ function Maker({ sources, categories, making, timed, onMake, onStop }: {
   }
 
   return (
+    <>
     <form className="panel maker" onSubmit={submit}>
       <label className="about">
         What should it be about?
@@ -194,5 +208,20 @@ function Maker({ sources, categories, making, timed, onMake, onStop }: {
         </div>
       ) : <button className="primary">Make it</button>}
     </form>
+    {missing}
+    </>
+  );
+}
+
+/** Says which files can't be chosen, and why. Otherwise they would just seem to be ignored. */
+function NotReady({ sources }: { sources: Source[] }) {
+  if (sources.length === 0) return null;
+  const failed = sources.filter((s) => s.status === 'failed');
+  const names = (files: Source[]) => files.map((s, i) => <span key={s.id}>{i > 0 && ', '}<Link to={`/sources/${s.id}`}>{s.title}</Link></span>);
+  return (
+    <div className="muted not-ready" role="status">
+      {failed.length < sources.length && <p>Still being read, and added to the list when ready: {names(sources.filter((s) => s.status !== 'failed'))}</p>}
+      {failed.length > 0 && <p>Left out, because no text could be read: {names(failed)}</p>}
+    </div>
   );
 }

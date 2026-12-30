@@ -91,7 +91,7 @@ Yes, if it's in English, reasonably neat and the right way up. This needs one mo
 npm run get:handwriting
 ```
 
-Then restart the app. Only pages the normal reader can't make sense of go to this one, because it takes around 12 seconds a page. It runs on my computer too, so the notes stay private.
+Then restart the app. Files that couldn't be read before are tried again by themselves. Only pages the normal reader can't make sense of go to this one, because it takes around 12 seconds a page. It runs on my computer too, so the notes stay private.
 
 I tried it on 14 pages of handwritten maths notes. On the two pages I typed out to compare, it got 93% of the words and numbers. Formulas become plain text, like x = (-b ± √(b^2 - 4ac))/2a.
 

@@ -15,7 +15,7 @@ export function SearchBox({ initial = '' }: { initial?: string }) {
     <form className="search" role="search" onSubmit={submit}>
       <input
         type="search"
-        aria-label="Search your notes and PDFs"
+        aria-label="Search your notes and files"
         placeholder="Search in your own words"
         maxLength={500}
         value={text}
@@ -50,7 +50,7 @@ export function SearchPage() {
       {error && <p className="error" role="alert">{error}</p>}
       {query && !results && !error && <p role="status">Searching…</p>}
       {results?.length === 0 && (
-        <p className="empty">Nothing to search yet. New notes and PDFs take a moment to get ready.</p>
+        <p className="empty">Nothing to search yet. New notes and files take a moment to get ready.</p>
       )}
       {results && results.length > 0 && <p className="muted">Closest matches first</p>}
       <ul className="sources results">

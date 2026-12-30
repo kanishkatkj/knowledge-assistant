@@ -30,7 +30,7 @@ export function AuthPage({ start, onDone }: { start: Mode; onDone: (user: User) 
       <Desk />
       <div className="card">
         <h1>{isLogin ? 'Welcome back' : 'Create your account'}</h1>
-        <p className="muted">{isLogin ? 'Log in to open your library.' : 'Then add your first notes and PDFs.'}</p>
+        <p className="muted">{isLogin ? 'Log in to open your library.' : 'Then add your first notes and files.'}</p>
         <form onSubmit={submit}>
           <label>
             Email

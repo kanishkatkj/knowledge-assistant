@@ -50,7 +50,7 @@ export function ComparePage() {
       {found && !found.available && <p className="empty">The AI model isn't set up on this server yet. The README explains how.</p>}
       {working && <p role="status">Still comparing. New results will show up here.</p>}
       {found?.available && !working && found.comparisons.length === 0 && (
-        <p className="empty">Nothing to show yet. Add at least two notes or PDFs about the same topic.</p>
+        <p className="empty">Nothing to show yet. Add at least two notes or files about the same topic.</p>
       )}
       {conflicts.length > 0 && <List title="They disagree" items={conflicts} hide={hide} />}
       {agreements.length > 0 && <List title="They agree" items={agreements} hide={hide} />}

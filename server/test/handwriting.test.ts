@@ -1,14 +1,17 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { after, before, test } from 'node:test';
 import { scanPage, scanPdf } from '../eval/scan.ts';
-import { readPdf } from '../src/extract.ts';
+import { migrate, openDb } from '../src/db.ts';
+import { NEEDS_HANDWRITING, readPdf } from '../src/extract.ts';
 import { localHandwriting, openHandwriting, tidy } from '../src/handwriting.ts';
+import { startIndexer } from '../src/indexer.ts';
 import { plainMath } from '../src/math.ts';
-import type { Storage } from '../src/storage.ts';
+import { diskStorage, type Storage } from '../src/storage.ts';
+import { wordEmbedder } from './helpers.ts';
 
 let dir: string;
 before(async () => { dir = await mkdtemp(path.join(tmpdir(), 'ka-hand-')); });
@@ -75,6 +78,38 @@ test('a reader that breaks does not take the app with it, and the next page star
   const next = reader.read(new Uint8Array([3]));
   setTimeout(() => reader.close(), 300);
   assert.deepEqual(await Promise.all([stuck, next]), ['', '']);
+});
+
+test('files that failed before the reader was installed are read by themselves', async () => {
+  const db = await openDb();
+  await migrate(db);
+  const storage = diskStorage(dir);
+  const file = path.join(dir, 'notes.pdf');
+  await writeFile(file, scanPdf([scanPage('')]));
+  const { size } = await stat(file);
+  const { rows: [user] } = await db.query<{ id: string }>(`INSERT INTO users (email, password_hash) VALUES ('a@example.com', 'x') RETURNING id`);
+  const add = (title: string, problem: string) => db.query(
+    `INSERT INTO sources (user_id, type, title, file_key, file_size, status, problem, attempts) VALUES ($1, 'pdf', $2, 'notes.pdf', $3, 'failed', $4, 1)`, [user.id, title, size, problem]);
+  await add('Notes', "No readable text was found. Handwriting and very blurry scans don't work yet.");
+  await add('Locked', 'This PDF is locked with a password.');
+  const states = async () => (await db.query<{ title: string; status: string; problem: string | null }>('SELECT title, status, problem FROM sources ORDER BY title')).rows;
+  const run = async (answer?: string) => {
+    const indexer = await startIndexer(db, storage, wordEmbedder, 1, undefined, answer === undefined ? undefined : () => ({ read: async () => answer, close() {} }));
+    await indexer.idle();
+    await indexer.stop();
+  };
+  await run();
+  assert.deepEqual((await states()).map((s) => s.status), ['failed', 'failed']);
+  await run('Descartes rule of signs');
+  assert.deepEqual((await states()).map((s) => s.status), ['failed', 'ready']);
+
+  // A page without any text fails once more, but not again at every start.
+  await db.query(`UPDATE sources SET status = 'failed', problem = $1 WHERE title = 'Notes'`, [`${NEEDS_HANDWRITING} needs an extra download, see the README.`]);
+  await run('');
+  assert.equal((await states())[1].problem, 'No readable text was found.');
+  await run('Descartes rule of signs');
+  assert.equal((await states())[1].status, 'failed');
+  await db.close();
 });
 
 test('without the model, the app works as before', () => {

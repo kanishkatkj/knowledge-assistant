@@ -1,7 +1,7 @@
 import { splitPages } from './chunk.ts';
 import type { Db } from './db.ts';
 import { toVector, type Embedder } from './embed.ts';
-import { cleanText, readPdf, UnreadableError } from './extract.ts';
+import { cleanText, NEEDS_HANDWRITING, readPdf, UnreadableError } from './extract.ts';
 import type { OpenHandwriting } from './handwriting.ts';
 import { logError } from './log.ts';
 import type { Storage } from './storage.ts';
@@ -36,6 +36,10 @@ export interface Indexer {
 export async function startIndexer(db: Db, storage: Storage, embedder: Embedder, retryMs = 5000, onReady = () => {}, handwriting?: OpenHandwriting): Promise<Indexer> {
   // Left over from a crash or restart. This assumes only one copy of the server runs.
   await db.query(`UPDATE sources SET status = 'queued' WHERE status = 'processing'`);
+  // Files that failed before the handwriting reader was there get another try.
+  if (handwriting) {
+    await db.query(`UPDATE sources SET status = 'queued', problem = NULL, attempts = 0 WHERE status = 'failed' AND problem LIKE $1 || '%'`, [NEEDS_HANDWRITING]);
+  }
 
   let stopped = false;
   let running: Promise<void> | undefined;

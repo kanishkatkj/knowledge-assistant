@@ -546,6 +546,10 @@ main:has(.reader) { max-width: 1500px; }
 .add-topic { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .add-topic input { flex: 1 1 200px; width: auto; }
 
+.cards li:has(.again) { display: block; }
+.cards .again { margin: 0 16px 14px; }
+.not-ready { margin: 12px 0 0; font-size: .92rem; }
+.not-ready p { margin: 4px 0; }
 .together { padding: 20px; border-radius: 14px; }
 .together h2 { margin: 0 0 4px; font-size: 1.2rem; }
 .together label { display: block; max-width: 420px; margin: 14px 0; }

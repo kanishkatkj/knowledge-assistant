@@ -16,6 +16,8 @@ export interface Page {
 export class UnreadableError extends Error {}
 
 export const MAX_PAGES = 5000;
+/** Every message for a file that the handwriting reader might be able to read starts like this. */
+export const NEEDS_HANDWRITING = 'No readable text was found. Handwriting';
 const PIECE = 1024 * 1024;
 const LONG_SIDE = 2000; // pixels, about 170 per inch on an A4 page
 
@@ -93,7 +95,7 @@ async function readPages(range: PDFDataRangeTransport, wanted: () => Promise<boo
     const readable = pages.filter((p) => p.text.trim());
     if (readable.length === 0) {
       if (failed) throw failed; // worth another try later
-      throw new UnreadableError(handwriting ? 'No readable text was found.' : 'No readable text was found. Handwriting needs an extra download, see the README.');
+      throw new UnreadableError(handwriting ? 'No readable text was found.' : `${NEEDS_HANDWRITING} needs an extra download, see the README.`);
     }
     return readable;
   } finally {

@@ -135,7 +135,7 @@ export function AskPage() {
         {!available && <p className="empty">The AI model isn't set up on this server yet. The README explains how.</p>}
         {available && exchanges.length === 0 && !live && !error && (
           <p className="muted">
-            Answers come only from your own notes and PDFs, with links to the pages they used. The AI can still make
+            Answers come only from your own notes and files, with links to the pages they used. The AI can still make
             mistakes, so check the page when it matters.
           </p>
         )}

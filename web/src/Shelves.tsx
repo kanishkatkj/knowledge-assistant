@@ -99,13 +99,14 @@ export function Shelves({ sources, arrangement, reload }: { sources: Source[]; a
             <span className={`kind ${s.type}`}>{s.type === 'pdf' ? 'PDF' : 'Note'}</span>
             <span className="title">{s.title}</span>
             <span className={s.status === 'failed' ? 'preview problem' : 'preview'}>
-              {s.status === 'failed' ? `Not searchable. ${s.problem}` : s.status === 'ready' ? s.preview : 'Getting ready for search. Long or scanned books can take a while.'}
+              {s.status === 'failed' ? `Not searchable. ${s.problem}` : s.status === 'ready' ? s.preview : 'Being read. Long books, scans and handwriting can take a few minutes.'}
             </span>
             <span className="meta">
               {formatDate(s.added_at)}
               {s.file_size !== null && ` · ${formatSize(s.file_size)}`}
             </span>
           </Link>
+          {s.status === 'failed' && <button className="link again" aria-label={`Try to read ${s.title} again`} onClick={() => change(() => api('POST', `/sources/${s.id}/retry`))}>Try again</button>}
         </li>
       ))}
     </ul>
