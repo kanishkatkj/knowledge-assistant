@@ -204,6 +204,8 @@ The reader for scans only knows printed letters, and found nothing at all in my 
 
 It runs in a separate process. If the graphics card runs out of memory, that process stops and the app carries on. When a file is done the process ends, which gives the memory back to the model that answers questions.
 
+The two models also have to take turns. My first version read my notes while the other model was comparing new books, and a page went from 12 seconds to over 3 minutes. Now comparing waits until the reading is done.
+
 Smaller pictures were better. At 1150 pixels a page took half as long as at 1500, with slightly more words right.
 
 AI readers can make things up, so I also gave it an empty page, a lined page and a drawing. It answered with a letter or two at most, and answers that short are thrown away.

@@ -184,6 +184,7 @@ React and Vite on the front, Node and Express on the back, Postgres for data, Ty
 - `server/src/extract.ts`, `chunk.ts`, `embed.ts`: turning a PDF into searchable passages
 - `server/src/ocr.ts`: reading scanned pages
 - `server/src/handwriting.ts`, `handwriting-worker.ts`: reading handwritten pages
+- `server/src/turns.ts`: keeping the two AI models out of each other's way
 - `server/src/math.ts`: formulas as plain text
 - `server/src/indexer.ts`: doing that in the background
 - `server/src/search.ts`: the search itself

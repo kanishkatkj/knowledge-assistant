@@ -4,7 +4,7 @@ import path from 'node:path';
 import { plainMath } from './math.ts';
 
 export const HANDWRITING_MODEL = 'onnx-community/GLM-OCR-ONNX';
-const PAGE_LIMIT_MS = 180_000;
+const PAGE_LIMIT_MS = 10 * 60_000; // a page takes seconds, unless the graphics card is very busy
 
 /** Reads pages the normal reader can't, one at a time. Slower, and it needs a graphics card. */
 export interface HandwritingReader {

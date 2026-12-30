@@ -7,6 +7,7 @@ import { localHandwriting } from './handwriting.ts';
 import { startIndexer } from './indexer.ts';
 import { localLlm } from './llm.ts';
 import { diskStorage, s3Storage } from './storage.ts';
+import { takeTurns } from './turns.ts';
 
 const env = process.env;
 const production = env.NODE_ENV === 'production';
@@ -36,8 +37,10 @@ const modelDir = env.MODEL_DIR ?? `${root}data/models`;
 const embedder = localEmbedder(modelDir);
 const llm = localLlm(env.LLM_FILE ?? `${root}data/models/Qwen3-4B-Q4_K_M.gguf`);
 if (!llm) console.log('No AI model found, so asking questions is off. See the README.');
-const comparer = llm && startComparer(db, embedder, llm);
-const indexer = await startIndexer(db, storage, embedder, undefined, comparer?.wake, localHandwriting(modelDir));
+const handwriting = localHandwriting(modelDir);
+const turns = llm && handwriting && takeTurns(llm, handwriting);
+const comparer = llm && startComparer(db, embedder, turns?.llm ?? llm);
+const indexer = await startIndexer(db, storage, embedder, undefined, comparer?.wake, turns?.open ?? handwriting);
 // Hosts set PORT. Locally it may belong to the web server, so the API ignores it there.
 const port = Number(production ? required('PORT') : (env.API_PORT ?? 3001));
 const server = createApp({ db, storage, embedder, indexer, llm, askLimit: Number(env.ASK_DAILY_LIMIT ?? 200), production, webDir: `${root}web/dist` }).listen(port, () =>

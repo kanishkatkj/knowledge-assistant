@@ -11,6 +11,7 @@ import { localHandwriting, openHandwriting, tidy } from '../src/handwriting.ts';
 import { startIndexer } from '../src/indexer.ts';
 import { plainMath } from '../src/math.ts';
 import { diskStorage, type Storage } from '../src/storage.ts';
+import { takeTurns } from '../src/turns.ts';
 import { wordEmbedder } from './helpers.ts';
 
 let dir: string;
@@ -110,6 +111,31 @@ test('files that failed before the reader was installed are read by themselves',
   await run('Descartes rule of signs');
   assert.equal((await states())[1].status, 'failed');
   await db.close();
+});
+
+test('work in the background waits while handwriting is read', async () => {
+  const done: string[] = [];
+  const turns = takeTurns(
+    { async write({ user }) { done.push(user); return user; }, async fill() { return {} as never; } },
+    () => ({ read: async () => 'text', close() {} }),
+  );
+  const ask = (user: string, signal?: AbortSignal) => turns.llm.write({ system: '', user, maxTokens: 1, signal });
+  const settle = () => new Promise((r) => setTimeout(r, 20));
+  await ask('before');
+  const [first, second] = [turns.open(), turns.open()];
+  const waiting = ask('during');
+  first.close();
+  first.close(); // closing twice counts once
+  await settle();
+  assert.deepEqual(done, ['before']);
+  // Stopping the server doesn't wait for the page.
+  const controller = new AbortController();
+  const stopped = ask('stopped', controller.signal);
+  controller.abort();
+  await assert.rejects(stopped);
+  second.close();
+  await waiting;
+  assert.deepEqual(done, ['before', 'during']);
 });
 
 test('without the model, the app works as before', () => {
