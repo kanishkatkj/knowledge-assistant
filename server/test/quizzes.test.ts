@@ -188,6 +188,10 @@ test('a timed quiz gives nothing away until it is over', async () => {
   const reply = (await answer(v, quiz.id, now.items[0], true)).json.item;
   assert.deepEqual(Object.keys(reply).sort(), ['id', 'options', 'picked', 'question', 'topic']);
   assert.ok(!(await get()).items.some((i: Shown) => 'answer' in i || 'correct' in i));
+  // The other pages don't give it away either
+  const overview = (await v.call('GET', '/quizzes')).json;
+  assert.deepEqual([overview.quizzes[0].correct, overview.topics], [0, []]);
+  assert.equal((await v.call('GET', '/insights')).json.week.answered, 0);
 
   await answer(v, quiz.id, now.items[1], false);
   await answer(v, quiz.id, now.items[2], true);

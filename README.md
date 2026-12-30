@@ -18,6 +18,8 @@ The Quiz page turns your files into multiple-choice questions or flashcards. Eve
 
 On the Syllabus page you can upload your course syllabus. The app lists its topics, looks for each one in your notes, and shows what's explained, what's only mentioned, and what's missing. After that you can also ask things like "do I have all the notes for my syllabus?"
 
+The Insights page tells you what to study next. It shows your weak topics and which pages to read again, questions you got wrong where your own sources disagree, syllabus topics your notes don't explain, pages you keep asking about, questions your library couldn't answer, and files you haven't touched in a while.
+
 There is a light and a dark theme. Pull the string of the lamp to switch.
 
 The full roadmap is in [PLAN.md](PLAN.md), and the reasons behind my choices are in [DECISIONS.md](DECISIONS.md).
@@ -167,6 +169,7 @@ React and Vite on the front, Node and Express on the back, Postgres for data, Ty
 - `server/src/questions.ts`, `quizzes.ts`: writing and checking quiz questions, scores and reviews
 - `server/src/repeats.ts`: noticing two questions about the same fact
 - `server/src/coverage.ts`, `syllabus.ts`: reading a syllabus and looking for its topics in your notes
+- `server/src/insights.ts`, `web/src/InsightsPage.tsx`: what to study next
 - `web/src/SyllabusPage.tsx`: the syllabus page
 - `web/src/QuizzesPage.tsx`, `QuizPage.tsx`: making and taking a quiz
 - `server/src/library.ts`: questions about the library itself

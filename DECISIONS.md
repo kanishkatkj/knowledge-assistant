@@ -182,6 +182,12 @@ Forcing the model to answer in strict JSON took about four times as long per wor
 
 The server sends one small piece of JSON per line. It's simpler than keeping a two-way connection open. If you press Stop or close the page, the model stops too, and nothing half-finished is saved.
 
+## The insights page doesn't use AI
+
+I expected to need the AI here, but everything the page shows was already in the database: quiz answers, questions, comparisons and syllabus checks. The useful part is putting them together. "You got this wrong, and your two sources disagree about it" comes from two tables that knew nothing about each other. Plain queries make the page instant, and the numbers are always right.
+
+A topic needs at least two answered questions before it's called weak, and only the newest answer to each question counts. So once you learn something, it leaves the page.
+
 ## Things I tried that didn't help
 
 - Letting the AI rewrite every question before searching: slower, and no more right pages

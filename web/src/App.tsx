@@ -5,6 +5,7 @@ import { AskPage } from './AskPage.tsx';
 import { AuthPage } from './AuthPage.tsx';
 import { ComparePage } from './ComparePage.tsx';
 import { Home } from './Home.tsx';
+import { InsightsPage } from './InsightsPage.tsx';
 import { Lamp } from './Lamp.tsx';
 import { Library } from './Library.tsx';
 import { QuizPage } from './QuizPage.tsx';
@@ -52,6 +53,7 @@ export function App() {
           <NavLink to="/compare">Compare</NavLink>
           <NavLink to="/quiz">Quiz</NavLink>
           <NavLink to="/syllabus">Syllabus</NavLink>
+          <NavLink to="/insights">Insights</NavLink>
         </nav>
       )}
       {user && <span className="email">{user.email}</span>}
@@ -90,6 +92,7 @@ export function App() {
           <Route path="/quiz" element={<QuizzesPage />} />
           <Route path="/quiz/:id" element={<QuizPage />} />
           <Route path="/syllabus/:id?" element={<SyllabusPage />} />
+          <Route path="/insights" element={<InsightsPage />} />
           <Route path="/search" element={<SearchPage />} />
           <Route path="/notes/new" element={<SourcePage key="new" />} />
           <Route path="/sources/:id" element={<SourcePage key="existing" />} />

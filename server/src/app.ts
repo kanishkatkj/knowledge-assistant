@@ -12,6 +12,7 @@ import type { Embedder } from './embed.ts';
 import type { Indexer } from './indexer.ts';
 import { quizRoutes } from './quizzes.ts';
 import { searchRoutes } from './search.ts';
+import { insightRoutes } from './insights.ts';
 import type { Llm } from './llm.ts';
 import { logError } from './log.ts';
 import { MAX_PDF_MB, sourceRoutes } from './sources.ts';
@@ -85,6 +86,7 @@ export function createApp({ db, storage, embedder, indexer, llm, askLimit = 200,
   app.use('/api/comparisons', requireUser(db), compareRoutes(db, Boolean(llm)));
   app.use('/api/quizzes', requireUser(db), quizRoutes(db, embedder, llm));
   app.use('/api/syllabuses', requireUser(db), syllabusRoutes(db, embedder, llm));
+  app.use('/api/insights', requireUser(db), insightRoutes(db));
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'Not found.' });
   });

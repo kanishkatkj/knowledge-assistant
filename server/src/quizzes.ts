@@ -42,6 +42,9 @@ const MAX_TRIES = 6;
 // An answer sent in the last second still has to travel.
 const GRACE = 2;
 
+/** For a query with quizzes q. While a timed quiz runs, no page may show which answers were right. */
+export const NOT_RUNNING = `(q.seconds IS NULL OR q.finished_at IS NOT NULL OR now() > q.started_at + make_interval(secs => q.seconds + ${GRACE}))`;
+
 interface Quiz {
   id: string;
   title: string;
@@ -80,7 +83,7 @@ export function quizRoutes(db: Db, embedder: Embedder, llm: Llm | undefined, mak
     const { rows: quizzes } = await db.query(
       `SELECT q.id, q.title, q.mode, q.created_at, q.seconds, count(*)::int AS total,
          q.finished_at IS NOT NULL OR coalesce(now() > q.started_at + make_interval(secs => q.seconds), false) AS finished,
-         count(i.correct)::int AS answered, (count(*) FILTER (WHERE i.correct))::int AS correct
+         count(i.correct)::int AS answered, (count(*) FILTER (WHERE i.correct AND ${NOT_RUNNING}))::int AS correct
        FROM quizzes q JOIN quiz_items i ON i.quiz_id = q.id JOIN questions n ON n.id = i.question_id
        WHERE q.user_id = $1 AND NOT n.removed GROUP BY q.id ORDER BY q.created_at DESC LIMIT 100`,
       [userId],
@@ -91,8 +94,8 @@ export function quizRoutes(db: Db, embedder: Embedder, llm: Llm | undefined, mak
     // Only the newest answer to each question counts, so a topic gets better when it is learned.
     const { rows: topics } = await db.query(
       `SELECT min(topic) AS topic, count(*)::int AS total, (count(*) FILTER (WHERE correct))::int AS correct FROM (
-         SELECT DISTINCT ON (n.id) n.topic, i.correct FROM questions n JOIN quiz_items i ON i.question_id = n.id
-         WHERE n.user_id = $1 AND NOT n.removed AND i.correct IS NOT NULL ORDER BY n.id, i.answered_at DESC
+         SELECT DISTINCT ON (n.id) n.topic, i.correct FROM questions n JOIN quiz_items i ON i.question_id = n.id JOIN quizzes q ON q.id = i.quiz_id
+         WHERE n.user_id = $1 AND NOT n.removed AND i.correct IS NOT NULL AND ${NOT_RUNNING} ORDER BY n.id, i.answered_at DESC
        ) newest GROUP BY lower(topic) ORDER BY avg(correct::int), count(*) DESC, lower(min(topic))`,
       [userId],
     );

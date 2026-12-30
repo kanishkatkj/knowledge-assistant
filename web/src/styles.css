@@ -12,7 +12,7 @@
   --pdf-bg: #d5e5fb;
   --pdf-text: #1b4488;
   --danger: #b3261e;
-  --dots: #c3d3e6;
+  --sky: #cfe0fb; --dusk: #fde9d2; --grain: .05;
   --shadow: 0 1px 2px #1f3a6614, 0 8px 24px #1f3a661a;
   --glow: #ffd34d;
   --light: #fffbe6;
@@ -34,7 +34,7 @@
   --pdf-bg: #26407a;
   --pdf-text: #cfe0ff;
   --danger: #ffa39a;
-  --dots: #22315480;
+  --sky: #24407a80; --dusk: #3a2a5c70; --grain: .07;
   --shadow: 0 1px 2px #0004, 0 10px 28px #0005;
   --glow: #ff9f3d;
   --light: #ffa8451f;
@@ -47,8 +47,20 @@ html:root { color-scheme: light; }
 html:root[data-theme=dark] { color-scheme: dark; }
 * { box-sizing: border-box; }
 body {
-  margin: 0; min-height: 100vh; color: var(--text);
-  background: radial-gradient(circle at calc(100% - 60px) 0, var(--light), transparent 620px), radial-gradient(var(--dots) 1.2px, transparent 1.5px) 0 0 / 24px 24px, var(--bg);
+  margin: 0; min-height: 100vh; color: var(--text); background: var(--bg);
+}
+/* Lamplight from the corner and two soft patches of colour. They stay put while the page scrolls. */
+body::before, body::after { content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none; }
+body::before {
+  background:
+    radial-gradient(circle at calc(100% - 60px) 0, var(--light), transparent 620px),
+    radial-gradient(ellipse 75% 65% at 0% 12%, var(--sky), transparent),
+    radial-gradient(ellipse 80% 60% at 85% 105%, var(--dusk), transparent);
+}
+/* A little grain, like paper. It also hides the stripes that screens show in smooth gradients. */
+body::after {
+  opacity: var(--grain);
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 1.4 -.2'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 main { max-width: 1000px; margin: 0 auto; padding: 32px 20px 72px; }
 main.full { max-width: none; padding: 0; }
@@ -97,6 +109,8 @@ small { font-weight: 400; }
   background: var(--surface); border-bottom: 1px solid var(--line);
 }
 .topbar.over { position: absolute; inset: 0 0 auto; background: none; border: 0; }
+/* With the links in it, the bar covers the string of the lamp, which would cross them. */
+.topbar.over:has(nav) { z-index: 5; background: var(--surface); border-bottom: 1px solid var(--line); }
 .topbar .button, .topbar > button:not(.lamp) { min-height: 40px; }
 .topbar nav { display: flex; gap: 4px; margin-right: auto; }
 .topbar nav a { position: relative; padding: 8px 12px; border-radius: 10px; color: var(--muted); font-weight: 600; text-decoration: none; }
@@ -382,6 +396,7 @@ main:has(.reader) { max-width: 1500px; }
 }
 .confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
 
+@media (max-width: 1000px) { .topbar:has(nav) .email { display: none; } }
 @media (max-width: 760px) {
   .email, .topbar .brand:has(+ nav) span { display: none; }
   .hero { min-height: 0; }
@@ -401,7 +416,9 @@ main:has(.reader) { max-width: 1500px; }
   .topbar:has(nav) { flex-wrap: wrap; height: auto; padding-top: 8px; }
   .topbar:has(nav) .brand { margin-right: auto; }
   .topbar .brand:has(+ nav) span { display: inline; }
-  .topbar nav { order: 1; flex: 1 0 100%; justify-content: space-between; margin: 0 -8px; }
+  .topbar nav { order: 1; flex: 1 0 100%; justify-content: space-between; margin: 0 -5px; gap: 0; }
+  .topbar nav a { padding: 8px 5px; font-size: .925rem; }
+  .topbar nav a::after { inset-inline: 5px; }
   .topbar > .quiet { padding: 0 6px; }
   .lamp:not(.big) { width: 46px; }
   main { padding: 24px 16px 64px; }
@@ -528,6 +545,31 @@ main:has(.reader) { max-width: 1500px; }
 .syllabus .link { margin-top: 10px; }
 .add-topic { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .add-topic input { flex: 1 1 200px; width: auto; }
+
+/* Insights */
+.week { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); margin: 16px 0; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); }
+.week > div { display: flex; flex-direction: column; align-items: start; padding: 18px 20px; }
+.week strong { font: 750 2.2rem/1.1 'Bricolage Grotesque Variable', sans-serif; }
+.week button { margin-top: 8px; }
+/* Columns and not a grid, so a tall card leaves no hole next to it. */
+.insight-grid { columns: 2 380px; column-gap: 16px; }
+.insight { margin: 0 0 16px; break-inside: avoid; padding: 20px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); }
+.insight.wide { column-span: all; }
+.insight h2 { margin: 0; font-size: 1.25rem; }
+.insight p { margin: 4px 0 0; }
+.insight ul { margin: 10px 0 0; }
+.insight li { padding: 12px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.insight li:last-child { padding-bottom: 0; }
+.insight li button { margin-top: 10px; }
+.insight .line { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.insight .line .muted { flex: none; }
+.insight li.line button { min-height: 32px; margin: 0; padding: 0 10px; color: var(--muted); font-size: 1.2rem; }
+.share { display: block; height: 8px; margin: 8px 0; border-radius: 4px; background: var(--line); overflow: hidden; }
+.share i { display: block; height: 100%; border-radius: 4px; background: var(--accent); }
+.sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 12px; margin-top: 10px; }
+.sides figure, .sides blockquote { margin: 0; }
+.sides blockquote { padding: 12px 14px; border-radius: 10px; background: var(--bg); }
+.sides figcaption { margin-top: 6px; font-size: .925rem; }
 
 @media (prefers-reduced-motion: no-preference) {
   .flashcard .back { animation: turn .5s cubic-bezier(.3, .1, .2, 1); }

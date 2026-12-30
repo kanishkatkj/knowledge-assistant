@@ -25,9 +25,9 @@ Each of these has to show where it came from. If the app can't back something up
 - [x] Quizzes and flashcards made from my own notes and PDFs
 - [x] Timed quizzes, with strong and weak points
 - [x] Check my notes against my syllabus
-- [ ] An insights page
+- [x] An insights page
 
-For quizzes, every question links to the page it came from, and gets checked against that page before I see it. Weak topics should also show up on the insights page later.
+For quizzes, every question links to the page it came from, and gets checked against that page before I see it.
 
 Handwritten notes come after that. Printed scans already work, but real handwriting needs its own test before I can say the same. Email is a maybe, because reading someone's inbox needs a lot more care.
 
