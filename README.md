@@ -1,5 +1,7 @@
 # Knowledge assistant
 
+[![Tests](https://github.com/kanishkatkj/knowledge-assistant/actions/workflows/tests.yml/badge.svg)](https://github.com/kanishkatkj/knowledge-assistant/actions/workflows/tests.yml)
+
 My notes and PDFs are all over the place, and finding that one thing I read last week takes forever. I'm building this to keep everything in one spot and ask it questions.
 
 You write notes and upload PDFs, Word files or photos of pages, then search them in your own words or ask a question. Answers come only from what you saved, and every one links to the page it used. If the answer isn't in there, it says so. You can also ask for the key takeaways from "the book I added last week".
@@ -49,7 +51,7 @@ You'll want a graphics card with about 6 GB of memory. It also runs without one,
 
 If you forget your password on your own computer, ask for a new one on the login page. The link appears in the terminal, because no email service is set up there.
 
-To run the tests: `npm test`. To check types: `npm run typecheck`.
+To run the tests: `npm test`. To check types: `npm run typecheck`. GitHub does both on every upload, and builds the website too. The tests use a simple stand-in for the AI, so they don't need the big models.
 
 ## How good is the search?
 

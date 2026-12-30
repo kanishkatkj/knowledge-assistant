@@ -31,6 +31,7 @@ Each of these has to show where it came from. If the app can't back something up
 - [x] A storage limit, deleting an account, and new passwords by email
 - [x] A demo without signing up
 - [x] Find sticky notes with search
+- [x] Tests that run by themselves on GitHub
 
 For quizzes, every question links to the page it came from, and gets checked against that page before I see it.
 
