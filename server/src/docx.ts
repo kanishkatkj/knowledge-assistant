@@ -1,5 +1,6 @@
 import { unzipSync } from 'fflate';
 import { cleanText, UnreadableError } from './extract.ts';
+import { group } from './math.ts';
 
 const MAX_TEXT = 20 * 1024 * 1024; // unpacked; a book of 500 pages is around 5 MB
 
@@ -118,13 +119,13 @@ function piece(t: Tag): string {
     case 'w:tbl': return `\n${table(t)}\n`;
     // Equations
     case 'm:oMathPara': return `\n${inline(t)}\n`;
-    case 'm:f': return `${group(find(t, 'm:num'))}/${group(find(t, 'm:den'))}`;
-    case 'm:sSup': return `${part(t, 'm:e')}^${group(find(t, 'm:sup'))}`;
-    case 'm:sSub': return `${part(t, 'm:e')}_${group(find(t, 'm:sub'))}`;
-    case 'm:sSubSup': return `${part(t, 'm:e')}_${group(find(t, 'm:sub'))}^${group(find(t, 'm:sup'))}`;
-    case 'm:rad': return `${group(find(t, 'm:deg'))}√${group(find(t, 'm:e'))}`;
+    case 'm:f': return `${group(part(t, 'm:num'))}/${group(part(t, 'm:den'))}`;
+    case 'm:sSup': return `${part(t, 'm:e')}^${group(part(t, 'm:sup'))}`;
+    case 'm:sSub': return `${part(t, 'm:e')}_${group(part(t, 'm:sub'))}`;
+    case 'm:sSubSup': return `${part(t, 'm:e')}_${group(part(t, 'm:sub'))}^${group(part(t, 'm:sup'))}`;
+    case 'm:rad': return `${group(part(t, 'm:deg'))}√${group(part(t, 'm:e'))}`;
     case 'm:nary': {
-      const [from, to] = [group(find(t, 'm:sub')), group(find(t, 'm:sup'))];
+      const [from, to] = [group(part(t, 'm:sub')), group(part(t, 'm:sup'))];
       const sign = value(find(t, 'm:naryPr', 'm:chr')) ?? '∫';
       return `${decode(sign)}${from && `_${from}`}${to && `^${to}`} ${part(t, 'm:e')}`;
     }
@@ -140,11 +141,6 @@ const part = (t: Tag, name: string) => {
   const found = find(t, name);
   return found ? inline(found) : '';
 };
-/** In brackets, unless it is a single number or word: (a+b)/2 */
-function group(t: Tag | undefined) {
-  const text = t ? inline(t).trim() : '';
-  return /^[\p{L}\p{N}.]*$/u.test(text) ? text : `(${text})`;
-}
 
 function count(tag: Tag): number {
   return tags(tag).reduce((n, t) => n + (SKIP.has(t.name) ? 0 : (t.name === 'pic:pic' || t.name === 'v:imagedata' ? 1 : 0) + count(t)), 0);

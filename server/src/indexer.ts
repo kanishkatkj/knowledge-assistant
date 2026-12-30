@@ -2,6 +2,7 @@ import { splitPages } from './chunk.ts';
 import type { Db } from './db.ts';
 import { toVector, type Embedder } from './embed.ts';
 import { cleanText, readPdf, UnreadableError } from './extract.ts';
+import type { OpenHandwriting } from './handwriting.ts';
 import { logError } from './log.ts';
 import type { Storage } from './storage.ts';
 
@@ -32,7 +33,7 @@ export interface Indexer {
  * Makes sources searchable in the background, one at a time. The queue is the `status`
  * column in the database, so waiting work survives a restart.
  */
-export async function startIndexer(db: Db, storage: Storage, embedder: Embedder, retryMs = 5000, onReady = () => {}): Promise<Indexer> {
+export async function startIndexer(db: Db, storage: Storage, embedder: Embedder, retryMs = 5000, onReady = () => {}, handwriting?: OpenHandwriting): Promise<Indexer> {
   // Left over from a crash or restart. This assumes only one copy of the server runs.
   await db.query(`UPDATE sources SET status = 'queued' WHERE status = 'processing'`);
 
@@ -60,7 +61,7 @@ export async function startIndexer(db: Db, storage: Storage, embedder: Embedder,
     };
     const pages =
       job.type === 'pdf'
-        ? await readPdf(storage, job.file_key!, job.file_size!, wanted)
+        ? await readPdf(storage, job.file_key!, job.file_size!, wanted, handwriting)
         : [{ page: null, text: cleanText(job.body ?? '') }];
     if (!pages) return;
     const chunks = splitPages(pages);

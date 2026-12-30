@@ -15,6 +15,7 @@
     "start": "npm start -w server",
     "test": "npm test -w server",
     "typecheck": "tsc -p server && tsc -p web",
+    "get:handwriting": "npm run get:handwriting -w server",
     "eval": "npm run eval -w server --",
     "eval:answers": "npm run eval:answers -w server --",
     "eval:pick": "npm run eval:pick -w server --",

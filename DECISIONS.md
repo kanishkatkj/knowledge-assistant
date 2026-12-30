@@ -198,6 +198,16 @@ That reader opens files from strangers, so it has limits on size, on how deep th
 
 The server looks at the first bytes of a file to see what it is. A name ending in .pdf proves nothing.
 
+## Handwriting
+
+The reader for scans only knows printed letters, and found nothing at all in my handwritten notes. GLM-OCR is a small AI model made for documents, and it could read them. It's slow, so it only gets the pages the first reader gives up on.
+
+It runs in a separate process. If the graphics card runs out of memory, that process stops and the app carries on. When a file is done the process ends, which gives the memory back to the model that answers questions.
+
+Smaller pictures were better. At 1150 pixels a page took half as long as at 1500, with slightly more words right.
+
+AI readers can make things up, so I also gave it an empty page, a lined page and a drawing. It answered with a letter or two at most, and answers that short are thrown away.
+
 ## Things I tried that didn't help
 
 - Letting the AI rewrite every question before searching: slower, and no more right pages

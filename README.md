@@ -83,9 +83,23 @@ Yes, if they're printed and in English. I turned 128 pages of Git's manual into 
 
 These scans are made by a script, so a crumpled photocopy will do worse. It takes around 1.6 seconds a page on my laptop, in the background.
 
+## Can it read handwriting?
+
+Yes, if it's in English, reasonably neat and the right way up. This needs one more free model, [GLM-OCR](https://huggingface.co/onnx-community/GLM-OCR-ONNX) (0.65 GB), and a graphics card:
+
+```
+npm run get:handwriting
+```
+
+Then restart the app. Only pages the normal reader can't make sense of go to this one, because it takes around 12 seconds a page. It runs on my computer too, so the notes stay private.
+
+I tried it on 14 pages of handwritten maths notes. On the two pages I typed out to compare, it got 93% of the words and numbers. Formulas become plain text, like x = (-b ± √(b^2 - 4ac))/2a.
+
+It does make mistakes, mostly in the maths: a minus that was read as a plus, or a small 2 that went missing. So check the page itself before you trust a formula. Graphs and drawings are skipped.
+
 ## Pictures and Word files
 
-A picture (JPEG, PNG, WebP or GIF) becomes a one-page PDF and is read like any scan. If you choose several at once, the app asks if they belong together and can make one file of them, in order. Hidden details like the place a photo was taken are removed.
+A picture (JPEG, PNG, WebP or GIF) becomes a one-page PDF and is read like any other page. If you choose several at once, the app asks if they belong together and can make one file of them, in order. Hidden details like the place a photo was taken are removed.
 
 A Word file (.docx) becomes a note you can edit. Headings, lists, tables and equations are kept as plain text, so a fraction turns into (a+b)/2. Pictures inside it are left out, and the app tells you when that happens.
 
@@ -154,7 +168,7 @@ It read every topic from both. A topic only counts as explained if the app can s
 
 Comparing is slow, around 10 seconds per passage on my laptop. So for each source it only reads the 30 passages closest to something in your other sources, and it can miss things in a long book.
 
-Handwriting doesn't work reliably, and scans in other languages than English don't work at all.
+Messy handwriting, handwritten pages lying on their side, and scans in other languages than English don't work.
 
 Uploads can be up to 500 MB, or 50 MB for Word files, and PDFs up to 5,000 pages. A long book takes a while before you can search it, around 4 minutes for 500 pages on my laptop.
 
@@ -169,6 +183,8 @@ React and Vite on the front, Node and Express on the back, Postgres for data, Ty
 - `server/src/pictures.ts`, `docx.ts`: turning pictures into a PDF, and Word files into notes
 - `server/src/extract.ts`, `chunk.ts`, `embed.ts`: turning a PDF into searchable passages
 - `server/src/ocr.ts`: reading scanned pages
+- `server/src/handwriting.ts`, `handwriting-worker.ts`: reading handwritten pages
+- `server/src/math.ts`: formulas as plain text
 - `server/src/indexer.ts`: doing that in the background
 - `server/src/search.ts`: the search itself
 - `server/src/answer.ts`: working out what a question needs, then writing the answer

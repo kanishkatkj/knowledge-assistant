@@ -1,6 +1,7 @@
 import { buffer } from 'node:stream/consumers';
 import { extractText, getDocumentProxy, getResolvedPDFJS, inspectPages, renderPageAsImage } from 'unpdf';
 import type { PDFDataRangeTransport, PDFDocumentProxy } from 'unpdf/pdfjs';
+import type { HandwritingReader, OpenHandwriting } from './handwriting.ts';
 import { logError } from './log.ts';
 import { openReader, type PageReader } from './ocr.ts';
 import type { Storage } from './storage.ts';
@@ -23,9 +24,10 @@ export const cleanText = (text: string) => text.replaceAll('\u0000', '').toWellF
 
 /**
  * Reads a PDF piece by piece. Pages that are only pictures, like scans, are read from the picture.
+ * What the reader for print can't read goes to the one for handwriting, if there is one.
  * Asks `wanted` between pages, and returns undefined once the answer is no.
  */
-export async function readPdf(storage: Storage, key: string, size: number, wanted = async () => true): Promise<Page[] | undefined> {
+export async function readPdf(storage: Storage, key: string, size: number, wanted = async () => true, openHandwriting?: OpenHandwriting): Promise<Page[] | undefined> {
   const pdfjs = await getResolvedPDFJS();
   const source = new pdfjs.PDFDataRangeTransport(size, null);
   // The PDF library waits forever for a piece that fails, so a failure has to end the work from here.
@@ -37,16 +39,18 @@ export async function readPdf(storage: Storage, key: string, size: number, wante
       .catch((err) => failure.reject(new StorageError('A stored file could not be read.', { cause: err })));
   };
   let reader: Promise<PageReader> | undefined;
+  let handwriting: HandwritingReader | undefined;
   try {
-    return await Promise.race([readPages(source, wanted, () => (reader ??= openReader())), failure.promise]);
+    return await Promise.race([readPages(source, wanted, () => (reader ??= openReader()), openHandwriting && (() => (handwriting ??= openHandwriting()))), failure.promise]);
   } finally {
+    handwriting?.close();
     await (await reader?.catch(() => undefined))?.close();
   }
 }
 
 class StorageError extends Error {}
 
-async function readPages(range: PDFDataRangeTransport, wanted: () => Promise<boolean>, reader: () => Promise<PageReader>) {
+async function readPages(range: PDFDataRangeTransport, wanted: () => Promise<boolean>, reader: () => Promise<PageReader>, handwriting?: () => HandwritingReader) {
   let pdf;
   try {
     pdf = await getDocumentProxy({ range, rangeChunkSize: PIECE, disableAutoFetch: true, disableStream: true });
@@ -60,6 +64,13 @@ async function readPages(range: PDFDataRangeTransport, wanted: () => Promise<boo
     if (pdf.numPages > MAX_PAGES) throw new UnreadableError(`This PDF has more than ${MAX_PAGES} pages.`);
     const pages: Page[] = [];
     const reading = new Set<Promise<void>>();
+    let failed: unknown;
+    const readPicture = async (read: PageReader['read'], picture: Uint8Array) => {
+      const print = await read(picture);
+      if (print || !handwriting || !(await wanted())) return print;
+      // The graphics card can be full for a moment, so one failure isn't the end.
+      return handwriting().read(picture).catch(() => handwriting().read(picture));
+    };
     for (let page = 1; page <= pdf.numPages; page++) {
       if (!(await wanted())) return undefined;
       const { text: [text] } = await extractText(pdf, { pages: [page] });
@@ -71,16 +82,18 @@ async function readPages(range: PDFDataRangeTransport, wanted: () => Promise<boo
       if (!picture) continue;
       // Wait for a free place, so pictures don't pile up in memory.
       if (reading.size >= size) await Promise.race(reading);
-      const job: Promise<void> = read(picture)
+      const job: Promise<void> = readPicture(read, picture)
         .then((found) => { if (found.length > entry.text.length) entry.text = cleanText(found); })
-        .catch((err) => logError(`Page ${page} could not be read:`, err))
+        .catch((err) => { failed = err; logError(`Page ${page} could not be read:`, err); })
         .finally(() => reading.delete(job));
       reading.add(job);
     }
     await Promise.all(reading);
+    if (!(await wanted())) return undefined; // stopped while the last pages were being read
     const readable = pages.filter((p) => p.text.trim());
     if (readable.length === 0) {
-      throw new UnreadableError('No readable text was found. Handwriting and very blurry pictures don\'t work yet.');
+      if (failed) throw failed; // worth another try later
+      throw new UnreadableError(handwriting ? 'No readable text was found.' : 'No readable text was found. Handwriting needs an extra download, see the README.');
     }
     return readable;
   } finally {

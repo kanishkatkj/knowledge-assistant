@@ -27,10 +27,11 @@ Each of these has to show where it came from. If the app can't back something up
 - [x] Check my notes against my syllabus
 - [x] An insights page
 - [x] Upload pictures and Word files
+- [x] Read handwritten notes
 
 For quizzes, every question links to the page it came from, and gets checked against that page before I see it.
 
-Handwritten notes come after that. Printed scans already work, but real handwriting needs its own test before I can say the same. Email is a maybe, because reading someone's inbox needs a lot more care.
+Email is a maybe, because reading someone's inbox needs a lot more care.
 
 ## How I'll know it works
 
