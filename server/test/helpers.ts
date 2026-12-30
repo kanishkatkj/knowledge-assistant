@@ -8,7 +8,8 @@ import { migrate, openDb } from '../src/db.ts';
 import type { Embedder } from '../src/embed.ts';
 import { startIndexer } from '../src/indexer.ts';
 import type { Llm } from '../src/llm.ts';
-import { diskStorage } from '../src/storage.ts';
+import type { Mailer } from '../src/mail.ts';
+import { diskStorage, type Storage } from '../src/storage.ts';
 
 /** Stands in for the real model: texts sharing words get similar numbers. */
 export const wordEmbedder: Embedder = {
@@ -27,15 +28,16 @@ function numbersFor(text: string) {
 }
 
 /** Starts the real app on a free port with an empty in-memory database. */
-export async function startApp(options: { authLimit?: number; production?: boolean; webDir?: string; embedder?: Embedder; llm?: Llm; askLimit?: number; compare?: boolean } = {}) {
+export async function startApp(options: { authLimit?: number; production?: boolean; webDir?: string; embedder?: Embedder; llm?: Llm; askLimit?: number; compare?: boolean; mailer?: Mailer; appUrl?: string; storageLimit?: number; demo?: boolean; storage?: (real: Storage) => Storage } = {}) {
+  const { storage: wrap = (s: Storage) => s, ...appOptions } = options;
   const dir = await mkdtemp(path.join(tmpdir(), 'ka-test-'));
   const db = await openDb();
   await migrate(db);
-  const storage = diskStorage(dir);
+  const storage = wrap(diskStorage(dir));
   const embedder = options.embedder ?? wordEmbedder;
   const comparer = options.compare && options.llm ? startComparer(db, embedder, options.llm) : undefined;
   const indexer = await startIndexer(db, storage, embedder, 1, comparer?.wake);
-  const app = createApp({ db, storage, indexer, authLimit: 1000, ...options, embedder });
+  const app = createApp({ db, storage, indexer, authLimit: 1000, ...appOptions, embedder });
   const server = app.listen(0);
   await new Promise((r) => server.once('listening', r));
   // Node hangs up after 5 quiet seconds, and a busy computer can take longer than that between two requests.
@@ -76,7 +78,7 @@ export async function startApp(options: { authLimit?: number; production?: boole
     await db.close();
     await rm(dir, { recursive: true, force: true });
   }
-  return { base, indexer, comparer, db, dir, visitor, user, stop };
+  return { base, indexer, comparer, db, dir, storage, visitor, user, stop };
 }
 
 export function pdfForm(name = 'notes.pdf', content: string | Uint8Array<ArrayBuffer> = '%PDF-1.4\ntest') {

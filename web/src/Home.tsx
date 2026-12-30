@@ -1,10 +1,11 @@
 import { Link } from 'react-router-dom';
 import type { User } from './api.ts';
+import { DemoButton } from './DemoButton.tsx';
 import { Desk } from './Desk.tsx';
 import { Lamp } from './Lamp.tsx';
 
 /** The first page. `user` is undefined while the app is still finding out who is there. */
-export function Home({ user }: { user: User | null | undefined }) {
+export function Home({ user, onDemo }: { user: User | null | undefined; onDemo: (user: User) => void }) {
   return (
     <div className="home">
       <section className="hero">
@@ -16,8 +17,9 @@ export function Home({ user }: { user: User | null | undefined }) {
             {user && <Link className="button primary" to="/library">Open my library</Link>}
             {user === null && <Link className="button primary" to="/signup">Create account</Link>}
             {user === null && <Link className="button" to="/login">Log in</Link>}
+            {user === null && <DemoButton onDone={onDemo} />}
           </div>
-          {user && <small>You're logged in as {user.email}</small>}
+          {user && <small>{user.demo ? "You're trying the demo" : `You're logged in as ${user.email}`}</small>}
         </div>
       </section>
 

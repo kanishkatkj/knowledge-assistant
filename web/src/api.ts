@@ -1,6 +1,8 @@
 export interface User {
   id: string;
   email: string;
+  /** A visitor trying the app with sample files. */
+  demo: boolean;
 }
 
 export interface Source {
@@ -29,6 +31,15 @@ export interface SearchResult {
   page: number | null;
   /** Matching words are between \u0002 and \u0003. */
   extract: string;
+}
+
+export interface FoundSticky {
+  id: string;
+  source_id: string;
+  title: string;
+  page: number;
+  color: string;
+  body: string;
 }
 
 export interface Citation {

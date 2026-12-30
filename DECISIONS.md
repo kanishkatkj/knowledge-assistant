@@ -210,6 +210,38 @@ Smaller pictures were better. At 1150 pixels a page took half as long as at 1500
 
 AI readers can make things up, so I also gave it an empty page, a lined page and a drawing. It answered with a letter or two at most, and answers that short are thrown away.
 
+## A limit that two uploads can't slip past
+
+Adding up someone's files and then saving a new one sounds enough. But two uploads at the same moment would both see free space and both be saved. So the check and the save happen in one transaction that first locks the person's row. The second upload waits, then sees the real total.
+
+Only files and notes count. The search data made from them doesn't, because nobody could guess that number.
+
+## Deleting an account
+
+The database removes everything that belongs to a person by itself, through its foreign keys. A test looks up every table with a `user_id`, so a table I add later can't be forgotten.
+
+The files are harder, because they live in a different place, and that place can be down. So their names go on a list in the same transaction that deletes the person. Then the files are removed, and whatever fails is tried again within the hour.
+
+## Forgotten passwords
+
+The link holds a random token that works once, for an hour. The database only has a hash of it, like with sessions. It sits after the # in the address, because browsers don't send that part to servers, so it never ends up in a log.
+
+The page says the same thing whether or not an email has an account. Otherwise anyone could use it to find out who is signed up. The answer also doesn't wait for the email to be sent, since a slower answer would give it away too.
+
+A new password logs out every other device. The website's address in the email comes from a setting and not from the request. A request can claim any address, and then the link would lead to someone else's site.
+
+## Everyone gets their own demo
+
+One shared demo account would be easier, but then visitors would see and delete each other's things. So each visitor gets a copy.
+
+Reading and comparing the samples takes minutes, so that happens once, for a hidden account. A demo copies the finished rows, which takes well under a second. The PDFs aren't copied. They're shared, and a file is only removed when nobody points to it any more.
+
+## Sticky notes in search
+
+They get their own list above the files. A note of five words can't be ranked fairly against a full page.
+
+Meaning is weak for such short texts. When I tried ten notes, one about nothing related still scored 0.81 out of 1. So a note mostly has to share a word with the search, and meaning alone only counts from 0.82. That misses some, but a wrong note at the top of the page is worse.
+
 ## Things I tried that didn't help
 
 - Letting the AI rewrite every question before searching: slower, and no more right pages

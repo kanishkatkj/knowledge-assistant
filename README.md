@@ -12,13 +12,17 @@ You can also ask about the library itself, like "how many PDFs do I have?" or "l
 
 Earlier conversations are in a sidebar on the Ask page, where you can rename or delete them.
 
-While reading a PDF, you can put sticky notes on its pages, in five colours. Drag them where you want. A list beside the PDF shows all of them, which is handy for revision.
+While reading a PDF, you can put sticky notes on its pages, in five colours. Drag them where you want. A list beside the PDF shows all of them, which is handy for revision. Search finds them too, and takes you to the right page.
 
 The Quiz page turns your files into multiple-choice questions or flashcards. Every answer shows the sentence it comes from, with a link to the page. Questions you miss come back, the ones you know come back later and later, and you can see which topics are strong and which need work. You choose how many questions you want, up to 50. Set a time limit and it works like an exam: the clock runs, and you see the answers only at the end.
 
 On the Syllabus page you can upload your course syllabus. The app lists its topics, looks for each one in your notes, and shows what's explained, what's only mentioned, and what's missing. After that you can also ask things like "do I have all the notes for my syllabus?"
 
 The Insights page tells you what to study next. It shows your weak topics and which pages to read again, questions you got wrong where your own sources disagree, syllabus topics your notes don't explain, pages you keep asking about, questions your library couldn't answer, and files you haven't touched in a while.
+
+You can look around without an account. The demo opens a library with sample files that is only yours, and it's deleted after 24 hours or when you leave.
+
+Your account page shows how much space you use. You can also delete your account there, with everything in it.
 
 There is a light and a dark theme. Pull the string of the lamp to switch.
 
@@ -42,6 +46,8 @@ The first time you add something, it downloads the search model (about 120 MB). 
 Asking questions needs an AI model. I use Qwen3 4B, which is free and runs on my own computer, so nothing I save gets sent anywhere. Download [Qwen3-4B-Q4_K_M.gguf](https://huggingface.co/Qwen/Qwen3-4B-GGUF/blob/main/Qwen3-4B-Q4_K_M.gguf) (2.5 GB), put it in `data/models` and restart. Without it, everything except the Ask page still works.
 
 You'll want a graphics card with about 6 GB of memory. It also runs without one, but an answer can take a minute. On Windows, keep the project in a short path like `C:\projects`, because the graphics card files won't load from a very long one.
+
+If you forget your password on your own computer, ask for a new one on the login page. The link appears in the terminal, because no email service is set up there.
 
 To run the tests: `npm test`. To check types: `npm run typecheck`.
 
@@ -178,7 +184,10 @@ React and Vite on the front, Node and Express on the back, Postgres for data, Ty
 
 ## Where things are
 
-- `server/src/auth.ts`: signing up, logging in, logging out
+- `server/src/auth.ts`: signing up, logging in, new passwords, deleting an account
+- `server/src/space.ts`: the storage limit, and deleting files for good
+- `server/src/demo.ts`, `server/samples`: the demo and its sample files
+- `server/src/mail.ts`: sending emails
 - `server/src/sources.ts`: notes and uploads
 - `server/src/pictures.ts`, `docx.ts`: turning pictures into a PDF, and Word files into notes
 - `server/src/extract.ts`, `chunk.ts`, `embed.ts`: turning a PDF into searchable passages
@@ -199,7 +208,7 @@ React and Vite on the front, Node and Express on the back, Postgres for data, Ty
 - `web/src/SyllabusPage.tsx`: the syllabus page
 - `web/src/QuizzesPage.tsx`, `QuizPage.tsx`: making and taking a quiz
 - `server/src/library.ts`: questions about the library itself
-- `server/src/stickies.ts`: sticky notes on PDF pages
+- `server/src/stickies.ts`: sticky notes on PDF pages, and searching them
 - `web/src/PdfReader.tsx`, `StickyNote.tsx`, `stickies.ts`: the PDF reader and the notes on its pages
 - `server/src/llm.ts`: the AI model, kept separate so it can be swapped
 - `server/eval`: the accuracy tests
@@ -215,6 +224,11 @@ The API and the website run as one service. Build with `npm ci --include=dev && 
 - `NODE_ENV` to `production`
 - `DATABASE_URL` for a hosted Postgres database
 - `S3_BUCKET`, `S3_REGION`, `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY` for file storage, plus `S3_ENDPOINT` if it isn't Amazon's
+
+- `APP_URL`, the address of your site, which goes into the emails
+- `SMTP_URL` and `MAIL_FROM` for sending emails about forgotten passwords. Any email service with SMTP works. Without them, everything else still runs
+
+Each person gets 500 MB. Change it with `STORAGE_LIMIT_MB`, where 0 means no limit. On your own computer there is no limit unless you set one. `DEMO=off` turns the demo off.
 
 Answers won't work online yet. The model needs a graphics card, so the online version will need a hosted model instead. `ASK_DAILY_LIMIT` sets how many questions each person can ask per day (200 if you leave it out).
 

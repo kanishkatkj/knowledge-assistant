@@ -1,0 +1,6 @@
+[
+  { "file": "Deadlocks.pdf", "page": 2, "x": 0.68, "y": 0.1, "color": "yellow", "body": "All four are needed at the same time! Asked almost every year." },
+  { "file": "Deadlocks.pdf", "page": 3, "x": 0.66, "y": 0.42, "color": "pink", "body": "Practise one banker's algorithm table before the exam" },
+  { "file": "Memory and paging.pdf", "page": 1, "x": 0.68, "y": 0.45, "color": "blue", "body": "TLB = like keeping the last few phone numbers on a sticky note" },
+  { "file": "Memory and paging.pdf", "page": 3, "x": 0.66, "y": 0.6, "color": "green", "body": "Ask in class: why can't LRU have Belady's anomaly?" }
+]

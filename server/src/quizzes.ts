@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
+import { DEMO_LIMIT } from './auth.ts';
 import type { Db } from './db.ts';
 import { toVector, type Embedder } from './embed.ts';
 import type { Llm } from './llm.ts';
@@ -214,7 +215,7 @@ export function quizRoutes(db: Db, embedder: Embedder, llm: Llm | undefined, mak
   // Writing questions keeps the AI busy, so it is limited per person.
   const limiter = rateLimit({
     windowMs: 24 * 60 * 60 * 1000,
-    limit: makeLimit,
+    limit: (_req, res) => (res.locals.user.demo ? Math.min(DEMO_LIMIT, makeLimit) : makeLimit),
     keyGenerator: (_req, res) => res.locals.user.id,
     skip: (req) => !req.body?.source_ids,
     message: { error: "You've made a lot of quizzes today. Try again tomorrow, or review the questions you have." },

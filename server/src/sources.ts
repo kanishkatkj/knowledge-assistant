@@ -10,6 +10,7 @@ import { readDocx } from './docx.ts';
 import { cleanText, UnreadableError } from './extract.ts';
 import type { Indexer } from './indexer.ts';
 import { picturesToPdf } from './pictures.ts';
+import { deleteSource, emptyTrash, takeSpace, type Owner } from './space.ts';
 import type { Storage } from './storage.ts';
 
 export const MAX_PDF_MB = 500;
@@ -75,7 +76,7 @@ const REFUSED: Partial<Record<Kind, string>> = {
 };
 
 /** Every query here filters by user_id. That is what keeps users' data apart. */
-export function sourceRoutes(db: Db, storage: Storage, indexer: Pick<Indexer, 'wake'>) {
+export function sourceRoutes(db: Db, storage: Storage, indexer: Pick<Indexer, 'wake'>, storageLimit?: number) {
   const router = Router();
   const notFound = (res: Response) => {
     res.status(404).json({ error: 'That source was not found.' });
@@ -96,10 +97,11 @@ export function sourceRoutes(db: Db, storage: Storage, indexer: Pick<Indexer, 'w
 
   router.post('/notes', async (req, res) => {
     const { title, body } = note.parse(req.body);
-    const { rows } = await db.query(
-      `INSERT INTO sources (user_id, type, title, body) VALUES ($1, 'note', $2, $3) RETURNING ${COLUMNS}, body`,
-      [res.locals.user.id, title, body],
-    );
+    const user: Owner = res.locals.user;
+    const { rows } = await db.transaction(async (tx) => {
+      await takeSpace(tx, user, Buffer.byteLength(body), storageLimit);
+      return tx.query(`INSERT INTO sources (user_id, type, title, body) VALUES ($1, 'note', $2, $3) RETURNING ${COLUMNS}, body`, [user.id, title, body]);
+    });
     indexer.wake();
     res.status(201).json({ source: rows[0] });
   });
@@ -107,7 +109,7 @@ export function sourceRoutes(db: Db, storage: Storage, indexer: Pick<Indexer, 'w
   /** One PDF or Word file, or one or more pictures that become a single PDF. */
   router.post('/files', notTooBig, upload.array('file', MAX_PICTURES), async (req, res) => {
     const files = req.files as Express.Multer.File[] | undefined ?? [];
-    const userId = res.locals.user.id;
+    const user: Owner = res.locals.user;
     try {
       const kinds = await Promise.all(files.map(kindOf));
       const [kind = 'other'] = kinds;
@@ -116,12 +118,12 @@ export function sourceRoutes(db: Db, storage: Storage, indexer: Pick<Indexer, 'w
       if (files.length > 1 && kinds.some((k) => k !== 'picture')) return void res.status(400).json({ error: 'Only pictures can be put together in one file.' });
 
       const { title } = naming.parse(req.body ?? {});
-      if (kind === 'pdf') return void res.status(201).json({ source: await savePdf(userId, title || titleOf(files[0]), files[0]) });
-      if (kind === 'word') return void res.status(201).json(await saveWord(userId, title || titleOf(files[0]), files[0]));
+      if (kind === 'pdf') return void res.status(201).json({ source: await savePdf(user, title || titleOf(files[0]), files[0]) });
+      if (kind === 'word') return void res.status(201).json(await saveWord(user, title || titleOf(files[0]), files[0]));
       const pdf = `${files[0].path}.pdf`;
       try {
         await picturesToPdf(files.map((f) => f.path), pdf);
-        res.status(201).json({ source: await savePdf(userId, title || titleOf(files[0]), { path: pdf, size: (await stat(pdf)).size }) });
+        res.status(201).json({ source: await savePdf(user, title || titleOf(files[0]), { path: pdf, size: (await stat(pdf)).size }) });
       } finally {
         await rm(pdf, { force: true });
       }
@@ -134,14 +136,15 @@ export function sourceRoutes(db: Db, storage: Storage, indexer: Pick<Indexer, 'w
   });
 
   /** Word files have no fixed pages, so they become notes. */
-  async function saveWord(userId: string, title: string, file: Express.Multer.File) {
+  async function saveWord(user: Owner, title: string, file: Express.Multer.File) {
     if (file.size > MAX_WORD_MB * 1024 * 1024) throw new UnreadableError(`That Word file is over ${MAX_WORD_MB} MB. Save it as a PDF in Word, and upload that.`);
     const { text, pictures } = readDocx(await readFile(file.path));
     if (!text) throw new UnreadableError('There is no text in that Word file. If it has pictures of pages, save it as a PDF in Word, and upload that.');
     if (text.length > MAX_NOTE) throw new UnreadableError('That Word file is too long for a note. Save it as a PDF in Word, and upload that.');
-    const { rows } = await db.query(
-      `INSERT INTO sources (user_id, type, title, body) VALUES ($1, 'note', $2, $3) RETURNING ${COLUMNS}, left(body, 160) AS preview`, [userId, title, text],
-    );
+    const { rows } = await db.transaction(async (tx) => {
+      await takeSpace(tx, user, Buffer.byteLength(text), storageLimit);
+      return tx.query(`INSERT INTO sources (user_id, type, title, body) VALUES ($1, 'note', $2, $3) RETURNING ${COLUMNS}, left(body, 160) AS preview`, [user.id, title, text]);
+    });
     indexer.wake();
     return {
       source: rows[0],
@@ -149,15 +152,19 @@ export function sourceRoutes(db: Db, storage: Storage, indexer: Pick<Indexer, 'w
     };
   }
 
-  async function savePdf(userId: string, title: string, file: { path: string; size: number }) {
-    const key = `${userId}/${randomUUID()}.pdf`;
+  async function savePdf(user: Owner, title: string, file: { path: string; size: number }) {
+    await db.transaction((tx) => takeSpace(tx, user, file.size, storageLimit)); // before the slow part
+    const key = `${user.id}/${randomUUID()}.pdf`;
     await storage.put(key, file.path);
     try {
-      const { rows } = await db.query(
-        `INSERT INTO sources (user_id, type, title, file_key, file_size)
-         VALUES ($1, 'pdf', $2, $3, $4) RETURNING ${COLUMNS}`,
-        [userId, title, key, file.size],
-      );
+      const { rows } = await db.transaction(async (tx) => {
+        await takeSpace(tx, user, file.size, storageLimit);
+        return tx.query(
+          `INSERT INTO sources (user_id, type, title, file_key, file_size)
+           VALUES ($1, 'pdf', $2, $3, $4) RETURNING ${COLUMNS}`,
+          [user.id, title, key, file.size],
+        );
+      });
       indexer.wake();
       return rows[0];
     } catch (err) {
@@ -177,11 +184,16 @@ export function sourceRoutes(db: Db, storage: Storage, indexer: Pick<Indexer, 'w
 
   router.put('/:id', async (req, res) => {
     const { title, body } = note.parse(req.body);
-    const { rows } = await db.query(
-      `UPDATE sources SET title = $3, body = $4, status = 'queued', problem = NULL, attempts = 0, revision = revision + 1
-       WHERE id = $1 AND user_id = $2 AND type = 'note' RETURNING ${COLUMNS}, body`,
-      [req.params.id, res.locals.user.id, title, body],
-    );
+    const user: Owner = res.locals.user;
+    const { rows } = await db.transaction(async (tx) => {
+      const { rows: [old] } = await tx.query<{ size: number }>('SELECT octet_length(body) AS size FROM sources WHERE id = $1 AND user_id = $2', [req.params.id, user.id]);
+      await takeSpace(tx, user, Buffer.byteLength(body) - (old?.size ?? 0), storageLimit);
+      return tx.query(
+        `UPDATE sources SET title = $3, body = $4, status = 'queued', problem = NULL, attempts = 0, revision = revision + 1
+         WHERE id = $1 AND user_id = $2 AND type = 'note' RETURNING ${COLUMNS}, body`,
+        [req.params.id, user.id, title, body],
+      );
+    });
     if (!rows[0]) return notFound(res);
     indexer.wake();
     res.json({ source: rows[0] });
@@ -223,12 +235,8 @@ export function sourceRoutes(db: Db, storage: Storage, indexer: Pick<Indexer, 'w
   });
 
   router.delete('/:id', async (req, res) => {
-    const { rows } = await db.query<{ file_key: string | null }>(
-      'DELETE FROM sources WHERE id = $1 AND user_id = $2 RETURNING file_key',
-      [req.params.id, res.locals.user.id],
-    );
-    if (!rows[0]) return notFound(res);
-    if (rows[0].file_key) await storage.delete(rows[0].file_key);
+    if (!(await deleteSource(db, res.locals.user.id, req.params.id))) return notFound(res);
+    await emptyTrash(db, storage);
     res.status(204).end();
   });
 

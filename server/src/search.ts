@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { Db } from './db.ts';
 import { toVector, type Embedder } from './embed.ts';
 import { cleanText } from './extract.ts';
+import { searchStickies } from './stickies.ts';
 
 export interface Result {
   source_id: string;
@@ -111,7 +112,8 @@ export function searchRoutes(db: Db, embedder: Embedder) {
   router.post('/', async (req, res) => {
     const { query } = input.parse(req.body);
     const results = await search(db, embedder, res.locals.user.id, query);
-    res.json({ results: results.map(({ text: _text, ...shown }) => shown) });
+    const stickies = await searchStickies(db, embedder, res.locals.user.id, query);
+    res.json({ results: results.map(({ text: _text, ...shown }) => shown), stickies });
   });
   return router;
 }

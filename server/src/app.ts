@@ -15,7 +15,9 @@ import { searchRoutes } from './search.ts';
 import { insightRoutes } from './insights.ts';
 import type { Llm } from './llm.ts';
 import { logError } from './log.ts';
+import type { Mailer } from './mail.ts';
 import { MAX_PDF_MB, sourceRoutes } from './sources.ts';
+import { FullError } from './space.ts';
 import { stickyRoutes } from './stickies.ts';
 import { syllabusRoutes } from './syllabus.ts';
 import type { Storage } from './storage.ts';
@@ -32,6 +34,13 @@ interface Options {
   production?: boolean;
   /** Login and signup attempts allowed per address every 15 minutes. */
   authLimit?: number;
+  /** Lets visitors try the app with sample files. */
+  demo?: boolean;
+  mailer?: Mailer;
+  /** The address of the website, for links in emails. */
+  appUrl?: string;
+  /** Bytes of files and notes per person. No limit when left out. */
+  storageLimit?: number;
   /** Folder with the built web app. */
   webDir?: string;
 }
@@ -48,6 +57,8 @@ const handleError: ErrorRequestHandler = (err, _req, res, next) => {
   if (res.headersSent) return next(err);
   if (err instanceof ZodError) {
     res.status(400).json({ error: err.issues[0].message });
+  } else if (err instanceof FullError) {
+    res.status(413).json({ error: err.message });
   } else if (err instanceof MulterError) {
     const tooBig = err.code === 'LIMIT_FILE_SIZE';
     res.status(tooBig ? 413 : 400).json({
@@ -61,7 +72,7 @@ const handleError: ErrorRequestHandler = (err, _req, res, next) => {
   }
 };
 
-export function createApp({ db, storage, embedder, indexer, llm, askLimit = 200, production = false, authLimit = 20, webDir }: Options) {
+export function createApp({ db, storage, embedder, indexer, llm, askLimit = 200, production = false, authLimit = 20, demo = false, mailer, appUrl = 'http://localhost:5173', storageLimit, webDir }: Options) {
   const app = express();
   app.disable('x-powered-by');
   // Behind one hosting proxy, this gives the rate limiter the visitor's real address.
@@ -77,9 +88,9 @@ export function createApp({ db, storage, embedder, indexer, llm, askLimit = 200,
     await db.query('SELECT 1');
     res.json({ ok: true });
   });
-  app.use('/api/auth', authRoutes(db, { secureCookies: production, authLimit }));
+  app.use('/api/auth', authRoutes(db, storage, indexer, { secureCookies: production, authLimit, demo, mailer, appUrl, storageLimit }));
   app.use('/api/sources/:source/stickies', requireUser(db), stickyRoutes(db));
-  app.use('/api/sources', requireUser(db), sourceRoutes(db, storage, indexer));
+  app.use('/api/sources', requireUser(db), sourceRoutes(db, storage, indexer, storageLimit));
   app.use('/api/search', requireUser(db), searchRoutes(db, embedder));
   app.use('/api/conversations', requireUser(db), askRoutes(db, embedder, llm, askLimit));
   app.use('/api/categories', requireUser(db), categoryRoutes(db, llm));

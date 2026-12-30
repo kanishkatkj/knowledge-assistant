@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { api, ApiError, messageOf, type User } from './api.ts';
+import { AccountPage } from './AccountPage.tsx';
 import { AskPage } from './AskPage.tsx';
-import { AuthPage } from './AuthPage.tsx';
+import { AuthPage, ResetPage } from './AuthPage.tsx';
 import { ComparePage } from './ComparePage.tsx';
 import { Home } from './Home.tsx';
 import { InsightsPage } from './InsightsPage.tsx';
@@ -32,10 +33,11 @@ export function App() {
       .catch((err) => (err instanceof ApiError && err.status === 401 ? setUser(null) : setError(messageOf(err))));
   }, []);
 
-  async function logOut() {
+  /** Someone in a demo who wants an account goes to the sign-up form. */
+  async function logOut(to = '/') {
     try {
       await api('POST', '/auth/logout');
-      navigate('/');
+      navigate(to);
       setUser(null);
     } catch (err) {
       setError(messageOf(err));
@@ -56,15 +58,22 @@ export function App() {
           <NavLink to="/insights">Insights</NavLink>
         </nav>
       )}
-      {user && <span className="email">{user.email}</span>}
-      {user && <button className="quiet" onClick={logOut}>Log out</button>}
+      {user && <NavLink className="me" to="/account" aria-label="Your account" title="Your account"><Person /><span className="email">{user.email}</span></NavLink>}
+      {user && <button className="quiet" onClick={() => logOut()}>{user.demo ? 'Leave demo' : 'Log out'}</button>}
       {user === null && home && <Link className="button quiet" to="/login">Log in</Link>}
       {!home && <Lamp />}
     </header>
   );
 
+  function enter(entered: User) {
+    setUser(entered);
+    navigate('/library');
+  }
+
+  // Also for someone who is still logged in here.
+  if (pathname === '/reset') return <>{topbar}<ResetPage onDone={enter} /></>;
   // The home page doesn't need to wait for the server.
-  if (home) return <>{topbar}<main className="full"><Home user={error ? null : user} /></main></>;
+  if (home) return <>{topbar}<main className="full"><Home user={error ? null : user} onDemo={enter} /></main></>;
   if (user === undefined) {
     return (
       <>
@@ -84,6 +93,11 @@ export function App() {
       {topbar}
       {/* A new key for each section replays the entrance. Inside a section nothing is rebuilt. */}
       <main key={section} className="page">
+        {user.demo && (
+          <p className="demo-note">
+            You're trying the demo, with sample files. It's deleted after 24 hours. <button className="link" onClick={() => logOut('/signup')}>Create your own account</button>
+          </p>
+        )}
         {error && <p className="error" role="alert">{error}</p>}
         <Routes>
           <Route path="/library" element={<Library />} />
@@ -96,12 +110,22 @@ export function App() {
           <Route path="/search" element={<SearchPage />} />
           <Route path="/notes/new" element={<SourcePage key="new" />} />
           <Route path="/sources/:id" element={<SourcePage key="existing" />} />
+          <Route path="/account" element={<AccountPage user={user} onDeleted={() => { navigate('/'); setUser(null); }} />} />
           <Route path="/login" element={<Navigate to="/library" replace />} />
           <Route path="/signup" element={<Navigate to="/library" replace />} />
           <Route path="*" element={<p>This page doesn't exist. <Link to="/library">Go to your library</Link></p>} />
         </Routes>
       </main>
     </>
+  );
+}
+
+function Person() {
+  return (
+    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+      <circle cx="12" cy="8" r="4" />
+      <path d="M4 21c0-4 3.6-6 8-6s8 2 8 6" />
+    </svg>
   );
 }
 

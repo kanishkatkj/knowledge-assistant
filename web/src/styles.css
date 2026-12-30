@@ -122,7 +122,10 @@ small { font-weight: 400; }
 .topbar nav a.active::after { transform: none; }
 .brand { display: inline-flex; align-items: center; gap: 10px; color: var(--text); font-size: 1.1rem; font-weight: 700; text-decoration: none; white-space: nowrap; }
 .topbar .brand:not(:has(+ nav)) { margin-right: auto; }
-.email { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
+.me { display: inline-flex; align-items: center; gap: 8px; min-width: 0; min-height: 40px; color: var(--muted); text-decoration: none; }
+.me:hover, .me.active { color: var(--text); }
+.me svg { flex: none; }
+.email { overflow: hidden; text-overflow: ellipsis; }
 
 /* The lamp. Its string reaches out below the bar. */
 .lamp { align-self: flex-start; flex: none; width: 56px; min-height: 0; padding: 0; border: 0; border-radius: 12px; background: none; }
@@ -323,6 +326,26 @@ main:has(.ask-layout) { max-width: 1240px; padding-bottom: 16px; }
 @media (max-width: 600px) { .plain .comparison { grid-template-columns: 1fr; } }
 mark { padding: 0 2px; border-radius: 3px; background: var(--note-bg); color: var(--note-text); }
 
+.found-stickies h2 { margin: 24px 0 8px; font-size: 1.2rem; }
+.found-stickies ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+.found-stickies li { padding: 0; }
+.found-stickies a {
+  display: flex; flex-direction: column; justify-content: space-between; gap: 12px; height: 100%; min-height: 110px; padding: 14px;
+  border-radius: 3px 3px 18px 3px; background: var(--paper-color); box-shadow: var(--shadow); color: #241c02; text-decoration: none;
+}
+.found-stickies a span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; overflow: hidden; }
+.found-stickies small { color: #241c02cc; }
+
+.account { max-width: 560px; }
+.account h2 { margin: 0 0 8px; font-size: 1.2rem; overflow-wrap: anywhere; }
+.account progress { width: 100%; height: 8px; margin-top: 10px; accent-color: var(--accent); }
+.account > button, .account form { margin-top: 14px; }
+.demo-note { margin: 0 0 24px; padding: 10px 14px; border-radius: 10px; background: var(--note-bg); color: var(--note-text); }
+.demo-note .link { color: inherit; font-weight: 650; }
+.pitch > .actions { max-width: 640px; }
+.actions .try-demo { min-height: 50px; }
+.auth .try-demo { width: 100%; justify-content: center; margin-top: 12px; }
+
 .note-title { margin-bottom: 8px; font-size: 1.25rem; font-weight: 650; }
 .note-editor textarea { min-height: 55vh; line-height: 1.65; resize: vertical; }
 
@@ -396,7 +419,7 @@ main:has(.reader) { max-width: 1500px; }
 }
 .confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
 
-@media (max-width: 1000px) { .topbar:has(nav) .email { display: none; } }
+@media (max-width: 1100px) { .topbar:has(nav) .email { display: none; } }
 @media (max-width: 760px) {
   .email, .topbar .brand:has(+ nav) span { display: none; }
   .hero { min-height: 0; }
@@ -414,7 +437,8 @@ main:has(.reader) { max-width: 1500px; }
   .topbar nav a { padding: 8px; }
   /* The pages get a row of their own. */
   .topbar:has(nav) { flex-wrap: wrap; height: auto; padding-top: 8px; }
-  .topbar:has(nav) .brand { margin-right: auto; }
+  /* In two lines, so the lamp fits beside it. */
+  .topbar:has(nav) .brand { max-width: 140px; margin-right: auto; line-height: 1.1; white-space: normal; }
   .topbar .brand:has(+ nav) span { display: inline; }
   .topbar nav { order: 1; flex: 1 0 100%; justify-content: space-between; margin: 0 -5px; gap: 0; }
   .topbar nav a { padding: 8px 5px; font-size: .925rem; }

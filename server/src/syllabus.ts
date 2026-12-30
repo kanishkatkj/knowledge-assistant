@@ -3,6 +3,7 @@ import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
 import type { Exchange } from './answer.ts';
 import { cutSyllabus, findCoverage, MAX_TOPICS, readTopics, type SyllabusTopic } from './coverage.ts';
+import { DEMO_LIMIT } from './auth.ts';
 import type { Db } from './db.ts';
 import type { Embedder } from './embed.ts';
 import { cleanText } from './extract.ts';
@@ -84,7 +85,7 @@ export function syllabusRoutes(db: Db, embedder: Embedder, llm: Llm | undefined,
   // Keeps the AI busy for a minute, so it is limited per person.
   const limiter = rateLimit({
     windowMs: 24 * 60 * 60 * 1000,
-    limit: checkLimit,
+    limit: (_req, res) => (res.locals.user.demo ? Math.min(DEMO_LIMIT, checkLimit) : checkLimit),
     keyGenerator: (_req, res) => res.locals.user.id,
     message: { error: "You've checked your syllabus many times today. Try again tomorrow." },
   });

@@ -28,6 +28,9 @@ Each of these has to show where it came from. If the app can't back something up
 - [x] An insights page
 - [x] Upload pictures and Word files
 - [x] Read handwritten notes
+- [x] A storage limit, deleting an account, and new passwords by email
+- [x] A demo without signing up
+- [x] Find sticky notes with search
 
 For quizzes, every question links to the page it came from, and gets checked against that page before I see it.
 

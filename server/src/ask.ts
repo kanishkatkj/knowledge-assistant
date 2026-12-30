@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
 import { answerQuestion, AskError, type Exchange, type Progress } from './answer.ts';
+import { DEMO_LIMIT } from './auth.ts';
 import type { Db } from './db.ts';
 import type { Embedder } from './embed.ts';
 import { cleanText } from './extract.ts';
@@ -23,7 +24,7 @@ export function askRoutes(db: Db, embedder: Embedder, llm: Llm | undefined, dail
   // Counted per person, because every question costs computing time or money.
   const limiter = rateLimit({
     windowMs: 24 * 60 * 60 * 1000,
-    limit: dailyLimit,
+    limit: (_req, res) => (res.locals.user.demo ? Math.min(DEMO_LIMIT, dailyLimit) : dailyLimit),
     keyGenerator: (_req, res) => res.locals.user.id,
     message: { error: "You've reached today's question limit. Try again tomorrow." },
   });

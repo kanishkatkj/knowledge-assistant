@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
+import { DEMO_LIMIT } from './auth.ts';
 import type { Db } from './db.ts';
 import { cleanText } from './extract.ts';
 import type { Llm } from './llm.ts';
@@ -77,7 +78,7 @@ export function categoryRoutes(db: Db, llm: Llm | undefined, sortLimit = 30) {
   // Sorting keeps the AI busy for a while, so it is limited per person.
   const limiter = rateLimit({
     windowMs: 24 * 60 * 60 * 1000,
-    limit: sortLimit,
+    limit: (_req, res) => (res.locals.user.demo ? Math.min(DEMO_LIMIT, sortLimit) : sortLimit),
     keyGenerator: (_req, res) => res.locals.user.id,
     message: { error: "You've sorted your library many times today. Try again tomorrow, or move files by hand." },
   });
