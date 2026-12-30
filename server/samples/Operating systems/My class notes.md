@@ -1,6 +1,7 @@
 Class notes, scheduling and exam tips
 
-The final exam counts for 50 marks, and the rest comes from the midterm and the lab.
+The final exam is worth 50 marks.
+
 We need 75 percent attendance to be allowed into the final exam.
 
 A process is a program that is running, with its own memory and registers. It moves between the states new, ready, running, waiting and terminated.

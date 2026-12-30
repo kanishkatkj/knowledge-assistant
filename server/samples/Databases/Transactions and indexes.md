@@ -1,6 +1,6 @@
 Transactions and indexes
 
-A transaction is a group of changes that succeeds or fails as a whole. The classic example is moving money: taking it from one account and adding it to the other must both happen, or neither.
+A transaction is a group of changes that succeeds or fails as a whole. A bank transfer is the classic example.
 
 Atomicity means that a transaction happens completely or not at all.
 Consistency means that a transaction moves the database from one valid state to another.
