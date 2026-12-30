@@ -11,7 +11,7 @@ export function Home({ user }: { user: User | null | undefined }) {
         <div className="scene"><Desk /><Lamp big /></div>
         <div className="pitch">
           <h1>Ask your own notes</h1>
-          <p>Keep your PDFs, scans and notes in one library. Ask a question, and get an answer with the page it came from.</p>
+          <p>Keep your PDFs, Word files, photos and notes in one library. Ask a question, and get an answer with the page it came from.</p>
           <div className="actions">
             {user && <Link className="button primary" to="/library">Open my library</Link>}
             {user === null && <Link className="button primary" to="/signup">Create account</Link>}

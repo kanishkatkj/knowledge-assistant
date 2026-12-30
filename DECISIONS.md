@@ -188,6 +188,16 @@ I expected to need the AI here, but everything the page shows was already in the
 
 A topic needs at least two answered questions before it's called weak, and only the newest answer to each question counts. So once you learn something, it leaves the page.
 
+## Pictures and Word files
+
+A picture is put in a PDF as soon as it arrives. That way search, page numbers, sticky notes and quizzes work on it with no extra code. The picture is drawn again on the way, which turns it upright and drops hidden details like the location.
+
+Word files have no fixed pages, so there's no page to link to. They become notes instead, and you can edit them. I wrote a small reader for them so that equations could be kept, which matter a lot in maths notes.
+
+That reader opens files from strangers, so it has limits on size, on how deep things are nested and on how many parts there are. My first version could be frozen by a few nested square roots.
+
+The server looks at the first bytes of a file to see what it is. A name ending in .pdf proves nothing.
+
 ## Things I tried that didn't help
 
 - Letting the AI rewrite every question before searching: slower, and no more right pages

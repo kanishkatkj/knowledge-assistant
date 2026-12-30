@@ -2,7 +2,7 @@
 
 My notes and PDFs are all over the place, and finding that one thing I read last week takes forever. I'm building this to keep everything in one spot and ask it questions.
 
-You write notes and upload PDFs, then search them in your own words or ask a question. Answers come only from what you saved, and every one links to the page it used. If the answer isn't in there, it says so. You can also ask for the key takeaways from "the book I added last week".
+You write notes and upload PDFs, Word files or photos of pages, then search them in your own words or ask a question. Answers come only from what you saved, and every one links to the page it used. If the answer isn't in there, it says so. You can also ask for the key takeaways from "the book I added last week".
 
 It also compares your sources in the background. If your book and your class notes disagree about something, the Compare page shows both sentences side by side, with links to where they came from. That's the part I most wanted to get right.
 
@@ -83,6 +83,14 @@ Yes, if they're printed and in English. I turned 128 pages of Git's manual into 
 
 These scans are made by a script, so a crumpled photocopy will do worse. It takes around 1.6 seconds a page on my laptop, in the background.
 
+## Pictures and Word files
+
+A picture (JPEG, PNG, WebP or GIF) becomes a one-page PDF and is read like any scan. If you choose several at once, the app asks if they belong together and can make one file of them, in order. Hidden details like the place a photo was taken are removed.
+
+A Word file (.docx) becomes a note you can edit. Headings, lists, tables and equations are kept as plain text, so a fraction turns into (a+b)/2. Pictures inside it are left out, and the app tells you when that happens.
+
+iPhone photos in the HEIC format and old .doc files aren't supported. The app says what to do instead.
+
 ## How good is the sorting?
 
 I made four small student libraries and wrote down where each file belongs. Three were used to improve the instructions for the AI, and the fourth only for checking (`npm run eval:sorting -- --check`):
@@ -148,7 +156,7 @@ Comparing is slow, around 10 seconds per passage on my laptop. So for each sourc
 
 Handwriting doesn't work reliably, and scans in other languages than English don't work at all.
 
-PDFs can be up to 500 MB and 5,000 pages. A long book takes a while before you can search it, around 4 minutes for 500 pages on my laptop.
+Uploads can be up to 500 MB, or 50 MB for Word files, and PDFs up to 5,000 pages. A long book takes a while before you can search it, around 4 minutes for 500 pages on my laptop.
 
 ## Built with
 
@@ -157,7 +165,8 @@ React and Vite on the front, Node and Express on the back, Postgres for data, Ty
 ## Where things are
 
 - `server/src/auth.ts`: signing up, logging in, logging out
-- `server/src/sources.ts`: notes and PDFs
+- `server/src/sources.ts`: notes and uploads
+- `server/src/pictures.ts`, `docx.ts`: turning pictures into a PDF, and Word files into notes
 - `server/src/extract.ts`, `chunk.ts`, `embed.ts`: turning a PDF into searchable passages
 - `server/src/ocr.ts`: reading scanned pages
 - `server/src/indexer.ts`: doing that in the background

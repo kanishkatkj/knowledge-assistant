@@ -38,7 +38,7 @@ const DONT = 'You should never shard a database early on.';
 
 async function twoSources(email: string) {
   const v = await app.user(email);
-  await v.call('POST', '/sources/pdfs', pdfForm('Book.pdf', makePdf(['Bread needs flour, water and salt.', DONT])));
+  await v.call('POST', '/sources/files', pdfForm('Book.pdf', makePdf(['Bread needs flour, water and salt.', DONT])));
   await settle();
   const note = await addNote(v, 'Class', DO);
   await settle();
@@ -112,7 +112,7 @@ test('a long book only gets its most related passages read', async () => {
   await addNote(v, 'Class', DO);
   await settle();
   prompts = [];
-  await v.call('POST', '/sources/pdfs', pdfForm('Long.pdf', makePdf([...Array.from({ length: 150 }, (_, i) => `Recipe ${i} needs flour and some water.`), DONT])));
+  await v.call('POST', '/sources/files', pdfForm('Long.pdf', makePdf([...Array.from({ length: 150 }, (_, i) => `Recipe ${i} needs flour and some water.`), DONT])));
   await settle();
   const { rows: [read] } = await app.db.query<{ count: number }>(`SELECT count(*)::int AS count FROM chunks WHERE claims_step = 'done' AND page IS NOT NULL AND user_id = (SELECT id FROM users WHERE email = 'long@example.com')`);
   assert.equal(read.count, 30);

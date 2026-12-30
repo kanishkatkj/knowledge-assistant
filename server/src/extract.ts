@@ -80,7 +80,7 @@ async function readPages(range: PDFDataRangeTransport, wanted: () => Promise<boo
     await Promise.all(reading);
     const readable = pages.filter((p) => p.text.trim());
     if (readable.length === 0) {
-      throw new UnreadableError('No readable text was found. Handwriting and very blurry scans don\'t work yet.');
+      throw new UnreadableError('No readable text was found. Handwriting and very blurry pictures don\'t work yet.');
     }
     return readable;
   } finally {

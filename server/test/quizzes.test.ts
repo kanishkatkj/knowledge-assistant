@@ -43,7 +43,7 @@ const answer = (v: Visitor, quiz: string, i: Shown, right: boolean) =>
 const pages = ['Caching keeps copies of data nearby.', 'A quorum is a majority of all replicas.', 'Backups protect data from human mistakes.'];
 async function withBook(email: string) {
   const v = await app.user(email);
-  const id = (await v.call('POST', '/sources/pdfs', pdfForm('Systems.pdf', makePdf(pages)))).json.source.id as string;
+  const id = (await v.call('POST', '/sources/files', pdfForm('Systems.pdf', makePdf(pages)))).json.source.id as string;
   await app.indexer.idle();
   return { v, id };
 }

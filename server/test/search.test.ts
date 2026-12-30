@@ -30,7 +30,7 @@ const statusOf = async (v: Visitor, id: string) => (await v.call('GET', `/source
 test('finds the right page of a PDF', async () => {
   const v = await app.user('pages@example.com');
   const pdf = makePdf(['Photosynthesis turns light into sugar.', '', 'Consistent hashing puts servers on a ring.']);
-  const id = (await v.call('POST', '/sources/pdfs', pdfForm('book.pdf', pdf))).json.source.id;
+  const id = (await v.call('POST', '/sources/files', pdfForm('book.pdf', pdf))).json.source.id;
   await app.indexer.idle();
   assert.equal((await statusOf(v, id)).status, 'ready');
   const [top] = await find(v, 'How does consistent hashing work?');
@@ -84,7 +84,7 @@ test('stops reading a long book when it is deleted', async () => {
   hold = new Promise((r) => { release = r; });
   const reached = new Promise<void>((r) => { started = r; });
   const pages = Array.from({ length: 100 }, (_, i) => `Page ${i} is about lighthouses.`);
-  const id = (await v.call('POST', '/sources/pdfs', pdfForm('long.pdf', makePdf(pages)))).json.source.id;
+  const id = (await v.call('POST', '/sources/files', pdfForm('long.pdf', makePdf(pages)))).json.source.id;
   await reached;
   await v.call('DELETE', `/sources/${id}`);
   const before = embedded;
@@ -101,7 +101,7 @@ test('a stored file that cannot be read ends in a clear failure', async () => {
   const reached = new Promise<void>((r) => { started = r; });
   await v.call('POST', '/sources/notes', { title: 'First in line', body: 'keeps the indexer busy' });
   await reached;
-  const id = (await v.call('POST', '/sources/pdfs', pdfForm('lost.pdf', makePdf(['Some text'])))).json.source.id;
+  const id = (await v.call('POST', '/sources/files', pdfForm('lost.pdf', makePdf(['Some text'])))).json.source.id;
   const userId = (await app.db.query<{ user_id: string }>('SELECT user_id FROM sources WHERE id = $1', [id])).rows[0].user_id;
   const [file] = await readdir(path.join(app.dir, userId));
   await rm(path.join(app.dir, userId, file));
@@ -115,8 +115,8 @@ test('a stored file that cannot be read ends in a clear failure', async () => {
 
 test('explains why an empty or damaged PDF is not searchable', async () => {
   const v = await app.user('unreadable@example.com');
-  const blank = (await v.call('POST', '/sources/pdfs', pdfForm('blank.pdf', makePdf([''])))).json.source.id;
-  const broken = (await v.call('POST', '/sources/pdfs', pdfForm('broken.pdf', '%PDF-1.4\nnonsense'))).json.source.id;
+  const blank = (await v.call('POST', '/sources/files', pdfForm('blank.pdf', makePdf([''])))).json.source.id;
+  const broken = (await v.call('POST', '/sources/files', pdfForm('broken.pdf', '%PDF-1.4\nnonsense'))).json.source.id;
   await app.indexer.idle();
   const empty = await statusOf(v, blank);
   assert.equal(empty.status, 'failed');

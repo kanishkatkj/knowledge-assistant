@@ -1,40 +1,78 @@
 import { randomUUID } from 'node:crypto';
-import { open, rm } from 'node:fs/promises';
+import { open, readFile, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { pipeline } from 'node:stream/promises';
-import { Router, type Response } from 'express';
+import { Router, type RequestHandler, type Response } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
 import type { Db } from './db.ts';
-import { cleanText } from './extract.ts';
+import { readDocx } from './docx.ts';
+import { cleanText, UnreadableError } from './extract.ts';
 import type { Indexer } from './indexer.ts';
+import { picturesToPdf } from './pictures.ts';
 import type { Storage } from './storage.ts';
 
 export const MAX_PDF_MB = 500;
+const MAX_WORD_MB = 50;
+const MAX_PICTURES = 50;
+const MAX_NOTE = 200_000;
 
 const note = z.object({
   title: z.string().transform(cleanText).pipe(z.string().trim().min(1, 'Give the note a title.').max(200)),
-  body: z.string().max(200_000, 'That note is too long. Split it into smaller ones.').transform(cleanText),
+  body: z.string().max(MAX_NOTE, 'That note is too long. Split it into smaller ones.').transform(cleanText),
 });
+
+const naming = z.object({ title: z.string().transform(cleanText).pipe(z.string().trim().max(200)).default('') });
+
+/** The file's name without its ending. */
+function titleOf({ originalname }: Express.Multer.File) {
+  // Multer reads names as latin1; convert so names like 日本語.pdf survive.
+  const name = Buffer.from(originalname, 'latin1').toString('utf8');
+  return cleanText(name).replace(/\.(pdf|docx|jpe?g|png|webp|gif)$/i, '').trim().slice(0, 200) || 'Untitled';
+}
 
 // file_key stays on the server.
 const COLUMNS = 'id, type, title, file_size, status, problem, added_at, last_opened_at, category_id';
 
 const upload = multer({
   storage: multer.diskStorage({ destination: tmpdir() }),
-  limits: { fileSize: MAX_PDF_MB * 1024 * 1024, files: 1 },
+  limits: { fileSize: MAX_PDF_MB * 1024 * 1024, files: MAX_PICTURES },
 });
 
-/** Checks the content, because a file's name and declared type can be faked. */
-async function isPdf(path: string) {
+/** Multer limits each file. This limits them together, so 50 big ones can't fill the disk. */
+const notTooBig: RequestHandler = (req, res, next) => {
+  const size = Number(req.headers['content-length']);
+  if (size <= (MAX_PDF_MB + 1) * 1024 * 1024) return next(); // 1 MB more for what the form adds
+  req.resume().once('end', () => {
+    res.status(413).json({ error: `Those files are over ${MAX_PDF_MB} MB together.` });
+  });
+};
+
+type Kind = 'pdf' | 'word' | 'picture' | 'old word' | 'iphone picture' | 'other';
+
+/** Looks at the first bytes, because a file's name and declared type can be faked. */
+async function kindOf({ path, originalname }: Express.Multer.File): Promise<Kind> {
   const file = await open(path);
   try {
-    const { buffer, bytesRead } = await file.read(Buffer.alloc(5), 0, 5, 0);
-    return buffer.toString('latin1', 0, bytesRead) === '%PDF-';
+    const { buffer, bytesRead } = await file.read(Buffer.alloc(16), 0, 16, 0);
+    const start = buffer.toString('latin1', 0, bytesRead);
+    if (start.startsWith('%PDF-')) return 'pdf';
+    if (/^(\xff\xd8\xff|\x89PNG|GIF8|RIFF[^]{4}WEBP)/.test(start)) return 'picture';
+    if (/^[^]{4}ftyp(hei|hev|mif1|msf1)/.test(start)) return 'iphone picture';
+    // Excel and PowerPoint files start the same way as Word files. Those turn out to have no text for us later.
+    if (start.startsWith('PK\x03\x04')) return 'word';
+    if (start.startsWith('\xd0\xcf\x11\xe0') && /\.doc$/i.test(originalname)) return 'old word';
+    return 'other';
   } finally {
     await file.close();
   }
 }
+
+const REFUSED: Partial<Record<Kind, string>> = {
+  'old word': "Old Word files (.doc) don't work. Open it in Word and save it as .docx or PDF.",
+  'iphone picture': "iPhone pictures in the HEIC format don't work yet. Send the photo to yourself as a JPEG, or take a screenshot of it.",
+  other: 'Choose a PDF, a picture (JPEG, PNG, WebP or GIF) or a Word file (.docx).',
+};
 
 /** Every query here filters by user_id. That is what keeps users' data apart. */
 export function sourceRoutes(db: Db, storage: Storage, indexer: Pick<Indexer, 'wake'>) {
@@ -66,25 +104,53 @@ export function sourceRoutes(db: Db, storage: Storage, indexer: Pick<Indexer, 'w
     res.status(201).json({ source: rows[0] });
   });
 
-  router.post('/pdfs', upload.single('file'), async (req, res) => {
-    const file = req.file;
+  /** One PDF or Word file, or one or more pictures that become a single PDF. */
+  router.post('/files', notTooBig, upload.array('file', MAX_PICTURES), async (req, res) => {
+    const files = req.files as Express.Multer.File[] | undefined ?? [];
+    const userId = res.locals.user.id;
     try {
-      if (!file || !(await isPdf(file.path))) {
-        res.status(400).json({ error: 'Choose a PDF file.' });
-        return;
+      const kinds = await Promise.all(files.map(kindOf));
+      const [kind = 'other'] = kinds;
+      const refused = kinds.map((k) => REFUSED[k]).find(Boolean) ?? (files.length === 0 ? REFUSED.other : undefined);
+      if (refused) return void res.status(400).json({ error: refused });
+      if (files.length > 1 && kinds.some((k) => k !== 'picture')) return void res.status(400).json({ error: 'Only pictures can be put together in one file.' });
+
+      const { title } = naming.parse(req.body ?? {});
+      if (kind === 'pdf') return void res.status(201).json({ source: await savePdf(userId, title || titleOf(files[0]), files[0]) });
+      if (kind === 'word') return void res.status(201).json(await saveWord(userId, title || titleOf(files[0]), files[0]));
+      const pdf = `${files[0].path}.pdf`;
+      try {
+        await picturesToPdf(files.map((f) => f.path), pdf);
+        res.status(201).json({ source: await savePdf(userId, title || titleOf(files[0]), { path: pdf, size: (await stat(pdf)).size }) });
+      } finally {
+        await rm(pdf, { force: true });
       }
-      res.status(201).json({ source: await savePdf(res.locals.user.id, file) });
+    } catch (err) {
+      if (!(err instanceof UnreadableError)) throw err;
+      res.status(400).json({ error: err.message });
     } finally {
-      if (file) await rm(file.path, { force: true });
+      await Promise.all(files.map((f) => rm(f.path, { force: true })));
     }
   });
 
-  async function savePdf(userId: string, file: Express.Multer.File) {
-    const key = `${userId}/${randomUUID()}.pdf`;
-    // Multer reads names as latin1; convert so names like 日本語.pdf survive.
-    const name = Buffer.from(file.originalname, 'latin1').toString('utf8');
-    const title = cleanText(name).replace(/\.pdf$/i, '').trim().slice(0, 200) || 'Untitled PDF';
+  /** Word files have no fixed pages, so they become notes. */
+  async function saveWord(userId: string, title: string, file: Express.Multer.File) {
+    if (file.size > MAX_WORD_MB * 1024 * 1024) throw new UnreadableError(`That Word file is over ${MAX_WORD_MB} MB. Save it as a PDF in Word, and upload that.`);
+    const { text, pictures } = readDocx(await readFile(file.path));
+    if (!text) throw new UnreadableError('There is no text in that Word file. If it has pictures of pages, save it as a PDF in Word, and upload that.');
+    if (text.length > MAX_NOTE) throw new UnreadableError('That Word file is too long for a note. Save it as a PDF in Word, and upload that.');
+    const { rows } = await db.query(
+      `INSERT INTO sources (user_id, type, title, body) VALUES ($1, 'note', $2, $3) RETURNING ${COLUMNS}, left(body, 160) AS preview`, [userId, title, text],
+    );
+    indexer.wake();
+    return {
+      source: rows[0],
+      notice: pictures > 0 ? `Saved as a note, without its ${pictures === 1 ? 'picture' : `${pictures} pictures`}. To keep ${pictures === 1 ? 'it' : 'them'}, save the file as a PDF in Word and upload that.` : undefined,
+    };
+  }
 
+  async function savePdf(userId: string, title: string, file: { path: string; size: number }) {
+    const key = `${userId}/${randomUUID()}.pdf`;
     await storage.put(key, file.path);
     try {
       const { rows } = await db.query(

@@ -101,17 +101,31 @@ export async function api<T = void>(method: string, path: string, body?: unknown
   return data as T;
 }
 
-/** Uploads a PDF. Uses XMLHttpRequest because fetch can't report how much has been sent. */
-export function uploadPdf(file: File, onProgress: (percent: number) => void): Promise<Source> {
+/** What the file picker offers. The server checks what a file really is. */
+export const UPLOADS = '.pdf,.docx,.jpg,.jpeg,.png,.webp,.gif,application/pdf,image/jpeg,image/png,image/webp,image/gif';
+export const isPicture = (file: File) => file.type.startsWith('image/');
+
+interface Uploaded {
+  source: Source;
+  /** Something the person should know, like pictures that were left out. */
+  notice?: string;
+}
+
+/**
+ * Uploads a PDF, a Word file, or pictures that become one PDF. Uses XMLHttpRequest because fetch
+ * can't report how much has been sent.
+ */
+export function uploadFile(files: File[], onProgress: (percent: number) => void, title = ''): Promise<Uploaded> {
   return new Promise((resolve, reject) => {
     const form = new FormData();
-    form.append('file', file);
+    if (title) form.append('title', title);
+    for (const file of files) form.append('file', file);
     const req = new XMLHttpRequest();
-    req.open('POST', '/api/sources/pdfs');
+    req.open('POST', '/api/sources/files');
     req.responseType = 'json';
     req.upload.onprogress = (e) => { if (e.lengthComputable) onProgress(Math.floor((e.loaded / e.total) * 100)); };
     req.onload = () => {
-      if (req.status === 201) resolve(req.response.source);
+      if (req.status === 201) resolve(req.response);
       else reject(new ApiError(req.status, req.response?.error ?? failed(req.status)));
     };
     req.onerror = () => reject(new ApiError(0, 'The upload was interrupted. Check your connection and try again.'));

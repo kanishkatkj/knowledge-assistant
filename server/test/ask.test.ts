@@ -37,7 +37,7 @@ async function ask(v: Visitor, question: string, conversation_id?: string) {
 async function withBook(email: string) {
   const v = await app.user(email);
   const pdf = makePdf(['Caching keeps copies of data nearby.', 'A quorum is a majority of replicas.']);
-  const id = (await v.call('POST', '/sources/pdfs', pdfForm('Systems.pdf', pdf))).json.source.id as string;
+  const id = (await v.call('POST', '/sources/files', pdfForm('Systems.pdf', pdf))).json.source.id as string;
   await app.indexer.idle();
   return { v, id };
 }
@@ -237,7 +237,7 @@ test('takeaways cite exact pages for a short PDF and page ranges for a long one'
   assert.deepEqual(short.last.exchange.citations.map((c: Citation) => c.page), [1, 2]);
 
   const pages = Array.from({ length: 300 }, (_, i) => `Page ${i + 1} is about topic ${i + 1}. ${'It says a lot. '.repeat(6)}`);
-  await v.call('POST', '/sources/pdfs', pdfForm('Long.pdf', makePdf(pages)));
+  await v.call('POST', '/sources/files', pdfForm('Long.pdf', makePdf(pages)));
   await app.indexer.idle();
   reply = (p) => (p.system.startsWith('Summarize') ? 'A summary.' : 'All of it [1].');
   const long = await ask(v, 'Key takeaways from my newest PDF?');

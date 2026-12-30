@@ -8,7 +8,7 @@ after(() => app.stop());
 
 type Visitor = Awaited<ReturnType<typeof app.user>>;
 const addPdf = async (v: Visitor) =>
-  (await v.call('POST', '/sources/pdfs', pdfForm('book.pdf', makePdf(['One', 'Two'])))).json.source.id as string;
+  (await v.call('POST', '/sources/files', pdfForm('book.pdf', makePdf(['One', 'Two'])))).json.source.id as string;
 const note = { page: 2, x: 0.25, y: 0.5, color: 'pink', body: 'Ask about this' };
 
 test('add, change, list and delete sticky notes', async () => {

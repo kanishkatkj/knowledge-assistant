@@ -38,6 +38,8 @@ export async function startApp(options: { authLimit?: number; production?: boole
   const app = createApp({ db, storage, indexer, authLimit: 1000, ...options, embedder });
   const server = app.listen(0);
   await new Promise((r) => server.once('listening', r));
+  // Node hangs up after 5 quiet seconds, and a busy computer can take longer than that between two requests.
+  server.keepAliveTimeout = 60_000;
   const base = `http://localhost:${(server.address() as AddressInfo).port}`;
 
   /** A visitor with their own cookie, like a separate browser. */

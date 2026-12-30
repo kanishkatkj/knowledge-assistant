@@ -51,7 +51,7 @@ export async function answerAboutLibrary(db: Db, userId: string, question: strin
   const pdfs = rows.length - notes;
   const asked = kind ? rows.filter((r) => r.type === kind) : rows;
   const say = (answer: string) => ({ question, answer, found: true, citations: [] });
-  if (rows.length === 0) return say('Your library is empty. Add a note or upload a PDF to get started.');
+  if (rows.length === 0) return say('Your library is empty. Add a note or upload a file to get started.');
   if (asked.length === 0) {
     return say(kind === 'note' ? `You haven't written any notes in the app yet. You have ${some(pdfs, 'PDF')}.` : `You have no PDFs yet. You have ${some(notes, 'note')}.`);
   }

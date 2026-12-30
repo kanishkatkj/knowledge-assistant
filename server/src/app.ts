@@ -51,7 +51,7 @@ const handleError: ErrorRequestHandler = (err, _req, res, next) => {
   } else if (err instanceof MulterError) {
     const tooBig = err.code === 'LIMIT_FILE_SIZE';
     res.status(tooBig ? 413 : 400).json({
-      error: tooBig ? `That PDF is over ${MAX_PDF_MB} MB.` : 'The upload could not be read.',
+      error: tooBig ? `That file is over ${MAX_PDF_MB} MB.` : err.code === 'LIMIT_UNEXPECTED_FILE' || err.code === 'LIMIT_FILE_COUNT' ? 'Up to 50 pictures fit in one file.' : 'The upload could not be read.',
     });
   } else if (err.status >= 400 && err.status < 500) {
     res.status(err.status).json({ error: 'The request could not be read.' });

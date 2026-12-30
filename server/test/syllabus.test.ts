@@ -37,7 +37,7 @@ const last = (text: string) => JSON.parse(text.trim().split('\n').at(-1)!);
 const SYLLABUS = 'Unit 1 Storage\nCaching\nSharding\nUnit 2 Voting\nQuorum\nElection';
 async function start(email: string) {
   const v = await app.user(email);
-  const book = (await v.call('POST', '/sources/pdfs', pdfForm('Book.pdf', makePdf(['Nothing here at all.', 'Caching is keeping copies nearby. Find the sharding key.'])))).json.source.id as string;
+  const book = (await v.call('POST', '/sources/files', pdfForm('Book.pdf', makePdf(['Nothing here at all.', 'Caching is keeping copies nearby. Find the sharding key.'])))).json.source.id as string;
   await app.indexer.idle();
   const source = await note(v, 'CSE syllabus', SYLLABUS);
   const made = last((await v.call('POST', '/syllabuses', { source_id: source })).text);
@@ -136,7 +136,7 @@ test('knows that a short name and a long name are the same topic', () => {
 test('a syllabus can be a PDF, and a very long file is refused', async () => {
   const v = await app.user('syllabus-pdf@example.com');
   await note(v, 'Votes', 'A quorum is a majority.');
-  const pdf = (await v.call('POST', '/sources/pdfs', pdfForm('Syllabus.pdf', makePdf(['Quorum', 'Election'])))).json.source.id as string;
+  const pdf = (await v.call('POST', '/sources/files', pdfForm('Syllabus.pdf', makePdf(['Quorum', 'Election'])))).json.source.id as string;
   await app.indexer.idle();
   const check = async (id: string) => last((await v.call('POST', '/syllabuses', { source_id: id })).text);
   assert.deepEqual(states(await topicsOf(v, (await check(pdf)).syllabus_id)), { Quorum: 'covered', Election: 'missing' });

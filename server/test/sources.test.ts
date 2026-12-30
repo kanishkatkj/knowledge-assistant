@@ -30,7 +30,7 @@ test('upload a PDF with a Japanese name, get it back, delete it', async () => {
   const v = await app.user('pdf@example.com');
   const before = await storedFiles();
   const content = new Uint8Array([...Buffer.from('%PDF-1.4\n'), 0, 255, 128, 10]);
-  const made = await v.call('POST', '/sources/pdfs', pdfForm('設計ノート.pdf', content));
+  const made = await v.call('POST', '/sources/files', pdfForm('設計ノート.pdf', content));
   assert.equal(made.status, 201);
   assert.equal(made.json.source.title, '設計ノート');
   assert.equal(made.json.source.file_size, content.length);
@@ -52,24 +52,30 @@ test('upload a PDF with a Japanese name, get it back, delete it', async () => {
   assert.equal(await storedFiles(), before);
 });
 
-test('refuses files that are not PDFs, and PDFs that are too big', async () => {
+test('refuses other kinds of files, and files that are too big', async () => {
   const v = await app.user('bad@example.com');
-  assert.equal((await v.call('POST', '/sources/pdfs', pdfForm('fake.pdf', '<script>'))).status, 400);
-  assert.equal((await v.call('POST', '/sources/pdfs', new FormData())).status, 400);
+  assert.equal((await v.call('POST', '/sources/files', pdfForm('fake.pdf', '<script>'))).status, 400);
+  assert.equal((await v.call('POST', '/sources/files', new FormData())).status, 400);
   // Repeating one piece keeps this from needing 500 MB of memory.
   const mb = new Blob([new Uint8Array(1024 * 1024)]);
   const form = new FormData();
   form.append('file', new Blob(['%PDF-', ...Array.from({ length: 500 }, () => mb)]), 'big.pdf');
-  const refused = await v.call('POST', '/sources/pdfs', form);
+  const refused = await v.call('POST', '/sources/files', form);
   assert.equal(refused.status, 413);
-  assert.equal(refused.json.error, 'That PDF is over 500 MB.');
+  assert.equal(refused.json.error, 'That file is over 500 MB.');
+  // Each of these is small enough, but not both.
+  const both = new FormData();
+  for (const name of ['a.png', 'b.png']) both.append('file', new Blob(Array.from({ length: 260 }, () => mb)), name);
+  const together = await v.call('POST', '/sources/files', both);
+  assert.equal(together.status, 413);
+  assert.match(together.json.error, /over 500 MB together/);
 });
 
 test('one user cannot see, change or delete what another user saved', async () => {
   const owner = await app.user('owner@example.com');
   const other = await app.user('other@example.com');
   const note = (await owner.call('POST', '/sources/notes', { title: 'Private', body: 'secret' })).json.source.id;
-  const pdf = (await owner.call('POST', '/sources/pdfs', pdfForm())).json.source.id;
+  const pdf = (await owner.call('POST', '/sources/files', pdfForm())).json.source.id;
 
   assert.deepEqual((await other.call('GET', '/sources')).json.sources, []);
   for (const id of [note, pdf]) {
@@ -85,7 +91,7 @@ test('one user cannot see, change or delete what another user saved', async () =
 test('requires login, and handles ids that are not ids', async () => {
   const v = app.visitor();
   assert.equal((await v.call('GET', '/sources')).status, 401);
-  assert.equal((await v.call('POST', '/sources/pdfs', pdfForm())).status, 401);
+  assert.equal((await v.call('POST', '/sources/files', pdfForm())).status, 401);
   const user = await app.user('ids@example.com');
   assert.equal((await user.call('GET', "/sources/1'%20OR%201=1")).status, 404);
 });

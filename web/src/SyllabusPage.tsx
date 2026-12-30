@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type SubmitEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { api, checkSyllabus, messageOf, uploadPdf, type Source, type Syllabus, type SyllabusTopic } from './api.ts';
+import { api, checkSyllabus, messageOf, UPLOADS, uploadFile, type Source, type Syllabus, type SyllabusTopic } from './api.ts';
 
 const MARKS = {
   covered: { sign: '✓', name: 'Explained' },
@@ -73,7 +73,7 @@ export function SyllabusPage() {
     setError('');
     setBusy(`Uploading ${file.name}…`);
     try {
-      let source = await uploadPdf(file, () => {});
+      let { source } = await uploadFile([file], () => {});
       setSources((s) => [source, ...s]);
       setBusy(`Reading ${file.name}…`);
       while (source.status === 'queued' || source.status === 'processing') {
@@ -81,7 +81,7 @@ export function SyllabusPage() {
         if (controller.signal.aborted) return;
         source = (await api<{ source: Source }>('GET', `/sources/${source.id}`)).source;
       }
-      if (source.status === 'failed') throw new Error(source.problem ?? 'That PDF could not be read.');
+      if (source.status === 'failed') throw new Error(source.problem ?? 'That file could not be read.');
       await run({ source_id: source.id });
     } catch (err) {
       if (!controller.signal.aborted) setError(messageOf(err));
@@ -160,8 +160,8 @@ function Chooser({ sources, onPick, onUpload, onCancel }: { sources: Source[]; o
       <h2>Do you have notes for everything?</h2>
       <p className="muted">Give me your syllabus. I'll list its topics and look for each one in your library, so you can see what's missing before the exam does.</p>
       <div className="tools">
-        <button className="primary" onClick={() => picker.current?.click()}>Upload a syllabus PDF</button>
-        <input ref={picker} type="file" accept="application/pdf,.pdf" hidden onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ''; if (file) onUpload(file); }} />
+        <button className="primary" onClick={() => picker.current?.click()}>Upload a syllabus</button>
+        <input ref={picker} type="file" accept={UPLOADS} hidden onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ''; if (file) onUpload(file); }} />
         <Link className="button" to="/notes/new">Paste it into a note</Link>
         {onCancel && <button className="quiet" onClick={onCancel}>Cancel</button>}
       </div>
